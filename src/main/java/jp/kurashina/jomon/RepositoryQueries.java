@@ -9,6 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -39,6 +43,27 @@ final class RepositoryQueries {
 
         boolean excludes(String field) {
             return equal.contains(field) || nulls.contains(field) || notNulls.contains(field);
+        }
+    }
+
+    private record PaginationRequest(PageFilter filter, List<String> search, List<String> derivedSearch,
+                                     String reloadSearchComment) {
+        List<String> reloadSearch(String id) {
+            return derivedSearch.stream().filter(name -> !name.equals(id)).toList();
+        }
+    }
+
+    private static final class OrderedMethods {
+        private final Map<String, Map<String, String>> entries = new TreeMap<>();
+
+        void add(String signature, String comment, Graph graph, String query) {
+            String annotation = graph == null ? "" : graph.annotation();
+            entries.computeIfAbsent(signature, ignored -> new LinkedHashMap<>())
+                    .putIfAbsent(annotation + "\n" + query, method(comment, graph, query, signature));
+        }
+
+        List<String> rendered() {
+            return entries.values().stream().flatMap(group -> group.values().stream()).toList();
         }
     }
 
@@ -74,14 +99,14 @@ final class RepositoryQueries {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
         });
-        Graph graph = null;
+        List<Graph> graphs = List.of();
         if (metadata.has("ENTITY_GRAPH_FIELDS")) {
             var fields = readFields(metadata.get("ENTITY_GRAPH_FIELDS"), fieldTypes, path);
-            if (fields.size() != 1 || !relations.containsKey(fields.getFirst())) {
-                throw new UnsupportedOperationException("Expected one to-one EntityGraph field: " + path);
+            if (fields.stream().anyMatch(field -> !relations.containsKey(field))) {
+                throw new UnsupportedOperationException("Expected to-one EntityGraph fields: " + path);
             }
-            String field = fields.getFirst();
-            graph = new Graph(field, fieldTypes.get(field), relations.get(field));
+            graphs = graphVariants(fields.stream()
+                    .map(field -> new GraphField(field, fieldTypes.get(field), relations.get(field))).toList());
         }
         var methods = new TreeMap<String, String>();
         JsonNode instructions = metadata.path("SERVICE_FIND_BY");
@@ -106,7 +131,7 @@ final class RepositoryQueries {
                 String signature = entity + " findBy" + suffix + "(" + arguments + ");";
                 methods.putIfAbsent(signature, method(comment + graphMetadata(null), null, query, signature));
             }
-            if (graph != null) {
+            for (Graph graph : graphs) {
                 String signature = entity + " find" + graph.withName() + "By" + suffix + "(" + arguments + ");";
                 methods.putIfAbsent(signature, method(comment + graphMetadata(graph), graph, query, signature));
             }
@@ -114,25 +139,7 @@ final class RepositoryQueries {
         addFindOne(methods, metadata.path(FIND_ONE), entity, fieldTypes, path);
         var result = new ArrayList<>(methods.values());
         if (metadata.has("SERVICE_PAGINATION")) {
-            JsonNode pagination = metadata.get("SERVICE_PAGINATION");
-            if (!pagination.isArray() || pagination.size() != 1 || !pagination.get(0).isObject()
-                    || !pagination.get(0).path("searchable_fields").isBoolean()) {
-                throw new UnsupportedOperationException("Expected one searchable_fields pagination instruction: " + path);
-            }
-            var instruction = pagination.get(0);
-            instruction.fieldNames().forEachRemaining(key -> {
-                if (!Set.of("by_fields", "is_nulls", "is_not_nulls", "searchable_fields").contains(key)) {
-                    throw new UnsupportedOperationException("Unsupported pagination option " + key + ": " + path);
-                }
-            });
-            PageFilter filter = new PageFilter(
-                    optionalFields(instruction, "by_fields", fieldTypes, path).stream().sorted().toList(),
-                    optionalFields(instruction, "is_nulls", fieldTypes, path),
-                    optionalFields(instruction, "is_not_nulls", fieldTypes, path));
-            boolean searches = instruction.get("searchable_fields").booleanValue();
-            var search = searches ? globalSearchFields(metadata.path("SEARCHABLE_FIELDS"), fieldTypes, path)
-                    : List.<String>of();
-            result.addAll(pagination(entity, id, fieldTypes, search, searches, graph, filter));
+            result.addAll(pagination(entity, id, fieldTypes, graphs, paginationRequests(metadata, fieldTypes, path)));
         }
         return result;
     }
@@ -217,34 +224,101 @@ final class RepositoryQueries {
         throw new IllegalArgumentException("SEARCHABLE_FIELDS must be a boolean or field array: " + path);
     }
 
-    private static List<String> pagination(String entity, String id, Map<String, String> types,
-                                           List<String> search, boolean searches, Graph graph, PageFilter filter) {
-        var result = new ArrayList<String>();
-        String idType = types.get(id);
-        List<String> derivedSearch = search.stream().filter(name -> !filter.equal().contains(name)).toList();
-        if (graph != null) {
-            List<String> reloadSearch = derivedSearch.stream().filter(name -> !name.equals(id)).toList();
-            for (Graph variant : new Graph[]{null, graph}) {
-                String plainSearchMetadata = searches && reloadSearch.isEmpty() ? pythonList(derivedSearch) : "False";
-                result.add(reload(entity, id, idType, List.of(), plainSearchMetadata, variant));
-                if (!reloadSearch.isEmpty()) {
-                    result.add(reload(entity, id, idType, reloadSearch, pythonList(derivedSearch), variant));
+    private static List<PaginationRequest> paginationRequests(JsonNode metadata, Map<String, String> types, Path path) {
+        var instructions = metadata.get("SERVICE_PAGINATION");
+        if (!instructions.isArray()) {
+            throw new IllegalArgumentException("SERVICE_PAGINATION must be an array: " + path);
+        }
+        var requests = new ArrayList<PaginationRequest>();
+        for (JsonNode instruction : instructions) {
+            if (!instruction.isObject()) {
+                throw new IllegalArgumentException("Expected a pagination instruction object: " + path);
+            }
+            instruction.fieldNames().forEachRemaining(key -> {
+                if (!Set.of("by_fields", "is_nulls", "is_not_nulls", "searchable_fields").contains(key)) {
+                    throw new UnsupportedOperationException("Unsupported pagination option " + key + ": " + path);
                 }
+            });
+            var filter = new PageFilter(
+                    optionalFields(instruction, "by_fields", types, path).stream().sorted().toList(),
+                    optionalFields(instruction, "is_nulls", types, path),
+                    optionalFields(instruction, "is_not_nulls", types, path));
+            JsonNode setting = instruction.path("searchable_fields");
+            List<String> search = List.of();
+            List<String> derived = List.of();
+            String debugSearch = "None";
+            if (setting.isBoolean()) {
+                if (setting.booleanValue()) {
+                    search = globalSearchFields(metadata.path("SEARCHABLE_FIELDS"), types, path);
+                    derived = search.stream().filter(name -> !filter.equal().contains(name)).toList();
+                    debugSearch = pythonList(derived);
+                } else {
+                    debugSearch = "False";
+                }
+            } else if (setting.isArray()) {
+                var names = readFields(setting, types, path);
+                search = names.stream().filter(name -> types.get(name).equals("String")).toList();
+                derived = search;
+                debugSearch = pythonList(names);
+            } else if (!setting.isMissingNode() && !setting.isNull()) {
+                throw new IllegalArgumentException("searchable_fields must be a boolean or field array: " + path);
+            }
+            requests.add(new PaginationRequest(filter, search, derived, debugSearch));
+        }
+        return requests;
+    }
+
+    private static Set<Integer> collidingArities(List<List<String>> fieldLists) {
+        var namesAtArity = new HashMap<Integer, List<String>>();
+        var collisions = new HashSet<Integer>();
+        for (var fields : fieldLists) {
+            List<String> first = namesAtArity.putIfAbsent(fields.size(), fields);
+            if (first != null && !first.equals(fields)) {
+                collisions.add(fields.size());
             }
         }
-        var pages = new TreeMap<String, String>();
-        var filteredSearch = search.stream().filter(name -> !filter.excludes(name)).toList();
-        page(pages, entity, id, types, filteredSearch, false, filter);
-        page(pages, entity, id, types, filteredSearch, true, filter);
-        if (graph != null) {
+        return collisions;
+    }
+
+    private static List<String> pagination(String entity, String id, Map<String, String> types,
+                                           List<Graph> graphs, List<PaginationRequest> requests) {
+        var pages = new OrderedMethods();
+        var reloads = new OrderedMethods();
+        var pageCollisions = collidingArities(requests.stream().map(PaginationRequest::derivedSearch).toList());
+        var reloadCollisions = collidingArities(requests.stream().map(request -> request.reloadSearch(id)).toList());
+        var variants = new ArrayList<Graph>();
+        variants.add(null);
+        variants.addAll(graphs);
+        for (var request : requests) {
+            var filter = request.filter();
+            var filteredSearch = request.search().stream().filter(name -> !filter.excludes(name)).toList();
+            page(pages, entity, id, types, filteredSearch, true, filter);
+            page(pages, entity, id, types, filteredSearch, false, filter);
+            if (graphs.isEmpty()) {
+                continue;
+            }
+            if (filter.equal().isEmpty() || !pageCollisions.contains(request.derivedSearch().size())) {
+                page(pages, entity, id, types, request.derivedSearch(), true, PageFilter.NONE);
+            }
             page(pages, entity, id, types, List.of(), true, PageFilter.NONE);
-            page(pages, entity, id, types, derivedSearch, true, PageFilter.NONE);
+            var search = request.reloadSearch(id);
+            boolean collision = !filter.equal().isEmpty() && reloadCollisions.contains(search.size());
+            for (Graph variant : variants) {
+                reload(reloads, entity, id, types.get(id), collision ? List.of() : search,
+                        collision ? "False" : request.reloadSearchComment(), variant);
+            }
         }
-        result.addAll(pages.values());
+        if (!graphs.isEmpty() && !requests.isEmpty()) {
+            for (Graph variant : variants) {
+                reload(reloads, entity, id, types.get(id), List.of(), "False", variant);
+            }
+        }
+        var result = new ArrayList<>(reloads.rendered());
+        result.addAll(pages.rendered());
         return result;
     }
 
-    private static String reload(String entity, String id, String idType, List<String> search,
+    private static void reload(OrderedMethods methods, String entity, String id, String idType, List<String> search,
                                  String searchMetadata, Graph graph) {
         String ids = plural(id);
         String predicate = "a." + id + " IN :" + ids;
@@ -258,10 +332,10 @@ final class RepositoryQueries {
         String signature = "List<" + entity + "> findAll" + (graph == null ? "" : graph.withName())
                 + "By" + upperFirst(id) + "In(Collection<" + idType + "> " + ids
                 + searchArguments(search) + ", Sort sort);";
-        return method(comment, graph, "SELECT a FROM " + entity + " a WHERE " + predicate, signature);
+        methods.add(signature, comment, graph, "SELECT a FROM " + entity + " a WHERE " + predicate);
     }
 
-    private static void page(Map<String, String> pages, String entity, String id, Map<String, String> types,
+    private static void page(OrderedMethods pages, String entity, String id, Map<String, String> types,
                              List<String> search, boolean identifier, PageFilter filter) {
         var predicates = new ArrayList<String>();
         var parts = new StringBuilder();
@@ -299,7 +373,7 @@ final class RepositoryQueries {
                 + fieldComment("is_nulls", filter.nulls()) + fieldComment("is_not_nulls", filter.notNulls())
                 + ", 'entity_graph_collection': None, 'searchable_field_length': "
                 + search.size();
-        pages.put(signature, method(comment, null, query, signature));
+        pages.add(signature, comment, null, query);
     }
 
     private static String fieldComment(String key, List<String> fields) {
@@ -350,33 +424,76 @@ final class RepositoryQueries {
         return name.endsWith("s") ? name + "es" : name + "s";
     }
 
-    private record Graph(String field, String type, String relation) {
-        String withName() {
-            return "With" + upperFirst(field);
+    private record Graph(String withName, String annotation, String metadata) {
+    }
+
+    private record GraphField(String field, String type, String relation) {
+        String label() {
+            return upperFirst(field).replaceAll("(?<!^)(?=[A-Z])", " ");
         }
 
-        String annotation() {
-            return "@EntityGraph(attributePaths = { \"" + field + "\" }, type = EntityGraph.EntityGraphType.FETCH)";
+        String screaming() {
+            return label().replace(' ', '_').toUpperCase(Locale.ROOT);
         }
 
-        String metadata() {
+        String schema() {
             String pascal = upperFirst(field);
             String singular = relation.equals("OneToOne") ? field : field.substring(0, field.length() - 1);
             String plural = relation.equals("OneToOne") ? plural(field) : field;
             String singularPascal = singular.isEmpty() ? "" : upperFirst(singular);
-            String label = pascal.replaceAll("(?<!^)(?=[A-Z])", " ");
-            String screaming = label.replace(' ', '_').toUpperCase(Locale.ROOT);
-            return "{'entity_graph_schemas': [{'class_name': '%s', 'camel_name': '%s', 'pascal_name': '%s', 'label': '%s', "
-                    .formatted(type, field, pascal, label)
+            return "{'class_name': '%s', 'camel_name': '%s', 'pascal_name': '%s', 'label': '%s', "
+                    .formatted(type, field, pascal, label())
                     + "'collection_class_name': '', 'collection_singular_class_name': '', 'annotations': ['@%s'], "
                     .formatted(relation)
                     + "'plural_camel_name': '%s', 'plural_pascal_name': '%s', 'singular_camel_name': '%s', "
                     .formatted(plural, upperFirst(plural), singular)
-                    + "'singular_pascal_name': '%s'}], 'screaming_dependencies': ['%s'], "
-                    .formatted(singularPascal, screaming)
-                    + "'dependencies_screaming_combinations': ['%s'], 'entity_graph_annotations': ['%s'], "
-                    .formatted(screaming, annotation())
-                    + "'with_dependencies': ['%s'], 'instructions': ['%s']}".formatted(withName(), field);
+                    + "'singular_pascal_name': '%s'}".formatted(singularPascal);
+        }
+    }
+
+    private static List<Graph> graphVariants(List<GraphField> fields) {
+        var names = fields.stream().map(GraphField::field).sorted().toList();
+        var combinations = new ArrayList<List<String>>();
+        for (int size = names.size(); size > 0; size--) {
+            combinations(names, size, 0, new ArrayList<>(), combinations);
+        }
+        var annotations = combinations.stream().map(namesInGraph ->
+                "@EntityGraph(attributePaths = { \"" + String.join("\", \"", namesInGraph)
+                        + "\" }, type = EntityGraph.EntityGraphType.FETCH)").toList();
+        var suffixes = combinations.stream().map(namesInGraph -> "With" + namesInGraph.stream()
+                .map(RepositoryQueries::upperFirst).collect(Collectors.joining())).toList();
+        var screaming = fields.stream().map(GraphField::screaming).toList();
+        var screamingCombinations = new ArrayList<List<String>>();
+        var sortedScreaming = screaming.stream().sorted().toList();
+        for (int size = 1; size <= screaming.size(); size++) {
+            combinations(sortedScreaming, size, 0, new ArrayList<>(), screamingCombinations);
+        }
+        var dependencies = screamingCombinations.stream().map(values -> String.join(",", values))
+                .sorted(Comparator.comparing((String value) -> !value.contains(",")).thenComparing(value -> value))
+                .toList();
+        String metadata = "{'entity_graph_schemas': [" + fields.stream().map(GraphField::schema)
+                .collect(Collectors.joining(", ")) + "], 'screaming_dependencies': " + pythonList(screaming)
+                + ", 'dependencies_screaming_combinations': " + pythonList(dependencies)
+                + ", 'entity_graph_annotations': " + pythonList(annotations)
+                + ", 'with_dependencies': " + pythonList(suffixes)
+                + ", 'instructions': " + pythonList(fields.stream().map(GraphField::field).toList()) + "}";
+        var variants = new ArrayList<Graph>();
+        for (int index = 0; index < annotations.size(); index++) {
+            variants.add(new Graph(suffixes.get(index), annotations.get(index), metadata));
+        }
+        return variants;
+    }
+
+    private static void combinations(List<String> values, int remaining, int start,
+                                     List<String> selected, List<List<String>> output) {
+        if (remaining == 0) {
+            output.add(List.copyOf(selected));
+            return;
+        }
+        for (int index = start; index <= values.size() - remaining; index++) {
+            selected.add(values.get(index));
+            combinations(values, remaining - 1, index + 1, selected, output);
+            selected.removeLast();
         }
     }
 }

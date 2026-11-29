@@ -1,19 +1,23 @@
 package jp.kurashina.jomon;
 
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 public final class RepositoryRenderer {
-    private static final Map<String, String> JAVA_IMPORTS = Map.of(
-            "Collection", "java.util.Collection",
-            "List", "java.util.List",
-            "LocalDate", "java.time.LocalDate",
-            "LocalDateTime", "java.time.LocalDateTime",
-            "Optional", "java.util.Optional",
-            "Set", "java.util.Set",
-            "UUID", "java.util.UUID");
+    private static final Map<String, String> IMPORT_RULES = Map.ofEntries(
+            Map.entry("Collection<.*> ", "java.util.Collection"),
+            Map.entry("List<.*> ", "java.util.List"),
+            Map.entry("Optional<.*> ", "java.util.Optional"),
+            Map.entry("Page<.*> ", "org.springframework.data.domain.Page"),
+            Map.entry("Pageable pageable", "org.springframework.data.domain.Pageable"),
+            Map.entry("Sort sort", "org.springframework.data.domain.Sort"),
+            Map.entry("LocalDateTime", "java.time.LocalDateTime"),
+            Map.entry("LocalDate", "java.time.LocalDate"),
+            Map.entry("YearMonth", "java.time.YearMonth"),
+            Map.entry("@EntityGraph", "org.springframework.data.jpa.repository.EntityGraph"),
+            Map.entry("@Query", "org.springframework.data.jpa.repository.Query"));
 
     private RepositoryRenderer() {
     }
@@ -25,33 +29,21 @@ public final class RepositoryRenderer {
         }
         String repositoryPackage = domainPackage.substring(0, domainPackage.length() - ".domain".length())
                 + ".repository";
+        var imports = new TreeSet<>(List.of(domainPackage + "." + entity,
+                "org.springframework.data.jpa.repository.JpaRepository", "org.springframework.stereotype.Repository"));
         var javaImports = new TreeSet<String>();
-        String bodyTypes = idType + "\n" + insertion + "\n" + String.join("\n", methods);
-        JAVA_IMPORTS.forEach((simpleName, qualifiedName) -> {
-            if (Pattern.compile("\\b" + simpleName + "\\b").matcher(bodyTypes).find()) {
-                javaImports.add(qualifiedName);
+        var lines = (insertion + "\n" + String.join("\n", methods)).lines()
+                .filter(line -> !line.contains("/*")).toList();
+        IMPORT_RULES.forEach((regex, qualifiedName) -> {
+            Pattern pattern = Pattern.compile(regex);
+            if (lines.stream().anyMatch(line -> pattern.matcher(line).find())) {
+                (qualifiedName.startsWith("java.") ? javaImports : imports).add(qualifiedName);
             }
         });
 
         var output = new StringBuilder()
-                .append("package ").append(repositoryPackage).append(";\n\n")
-                .append("import ").append(domainPackage).append('.').append(entity).append(";\n");
-        String methodBody = String.join("\n", methods);
-        if (methodBody.contains("Page<")) {
-            output.append("import org.springframework.data.domain.Page;\n")
-                    .append("import org.springframework.data.domain.Pageable;\n");
-        }
-        if (methodBody.contains("Sort sort")) {
-            output.append("import org.springframework.data.domain.Sort;\n");
-        }
-        if (methodBody.contains("@EntityGraph(")) {
-            output.append("import org.springframework.data.jpa.repository.EntityGraph;\n");
-        }
-        output.append("import org.springframework.data.jpa.repository.JpaRepository;\n");
-        if (methodBody.contains("@Query(")) {
-            output.append("import org.springframework.data.jpa.repository.Query;\n");
-        }
-        output.append("import org.springframework.stereotype.Repository;\n");
+                .append("package ").append(repositoryPackage).append(";\n\n");
+        imports.forEach(name -> output.append("import ").append(name).append(";\n"));
         if (!javaImports.isEmpty()) {
             output.append('\n');
             javaImports.forEach(name -> output.append("import ").append(name).append(";\n"));

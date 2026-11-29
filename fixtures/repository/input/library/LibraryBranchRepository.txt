@@ -1,1 +1,4 @@
 Optional<LibraryBranch> findFirstByName(String name);
+
+@Query("SELECT a FROM LibraryBranch a WHERE a.openedOn = :openedOn")
+List<LibraryBranch> findAllOpenedOn(LocalDate openedOn, Sort sort);

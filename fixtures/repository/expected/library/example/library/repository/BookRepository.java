@@ -43,9 +43,9 @@ public interface BookRepository extends JpaRepository<Book, Long> {
     @Query("SELECT a FROM Book a WHERE (a.id IN :ids) AND (a.title LIKE CONCAT('%', :title, '%'))")
     List<Book> findAllWithAuthorByIdIn(Collection<Long> ids, String title, Sort sort);
 
-    /* {'identifier': False, 'searchable_fields': ['title'], 'entity_graph_collection': None, 'searchable_field_length': 1} */
-    @Query("SELECT a FROM Book a WHERE a.title LIKE CONCAT('%', :title, '%')")
-    Page<Book> fetchPage(Pageable pageable, String title);
+    /* {'identifier': False, 'searchable_fields': ['title'], 'by_fields': ['authorId'], 'is_not_nulls': ['publishedAt'], 'entity_graph_collection': None, 'searchable_field_length': 1} */
+    @Query("SELECT a FROM Book a WHERE (a.authorId = :authorId) AND (a.publishedAt IS NOT NULL) AND (a.title LIKE CONCAT('%', :title, '%'))")
+    Page<Book> fetchPageByAuthorIdPublishedAtIsNotNull(Pageable pageable, Long authorId, String title);
 
     /* {'identifier': True, 'searchable_fields': False, 'entity_graph_collection': None, 'searchable_field_length': 0} */
     @Query("SELECT a.id FROM Book a")
@@ -54,5 +54,9 @@ public interface BookRepository extends JpaRepository<Book, Long> {
     /* {'identifier': True, 'searchable_fields': ['title'], 'entity_graph_collection': None, 'searchable_field_length': 1} */
     @Query("SELECT a.id FROM Book a WHERE a.title LIKE CONCAT('%', :title, '%')")
     Page<Long> fetchPageOfIds(Pageable pageable, String title);
+
+    /* {'identifier': True, 'searchable_fields': ['title'], 'by_fields': ['authorId'], 'is_not_nulls': ['publishedAt'], 'entity_graph_collection': None, 'searchable_field_length': 1} */
+    @Query("SELECT a.id FROM Book a WHERE (a.authorId = :authorId) AND (a.publishedAt IS NOT NULL) AND (a.title LIKE CONCAT('%', :title, '%'))")
+    Page<Long> fetchPageOfIdsByAuthorIdPublishedAtIsNotNull(Pageable pageable, Long authorId, String title);
 
 }

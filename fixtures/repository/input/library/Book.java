@@ -12,10 +12,15 @@ public class Book {
         "ENTITY_GRAPH_FIELDS": ["author"],
         "SEARCHABLE_FIELDS": ["title"],
         "SERVICE_FIND_BY": [{"by_fields": ["authorId"]}],
-        "SERVICE_PAGINATION": [{"searchable_fields": true}]
+        "SERVICE_PAGINATION": [{
+            "by_fields": ["authorId"],
+            "is_not_nulls": ["publishedAt"],
+            "searchable_fields": true
+        }]
     } [/REPOSITORY] */
     private String title;
     private Long authorId;
+    private String publishedAt;
     @ManyToOne
     private Author author;
 }

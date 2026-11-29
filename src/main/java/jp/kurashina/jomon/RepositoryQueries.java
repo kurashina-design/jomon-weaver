@@ -33,6 +33,14 @@ final class RepositoryQueries {
     private record PredicateGroup(String key, String suffix, boolean argument) {
     }
 
+    private record PageFilter(List<String> equal, List<String> nulls, List<String> notNulls) {
+        private static final PageFilter NONE = new PageFilter(List.of(), List.of(), List.of());
+
+        boolean excludes(String field) {
+            return equal.contains(field) || nulls.contains(field) || notNulls.contains(field);
+        }
+    }
+
     private RepositoryQueries() {
     }
 
@@ -98,15 +106,23 @@ final class RepositoryQueries {
         if (metadata.has("SERVICE_PAGINATION")) {
             JsonNode pagination = metadata.get("SERVICE_PAGINATION");
             if (!pagination.isArray() || pagination.size() != 1 || !pagination.get(0).isObject()
-                    || pagination.get(0).size() != 1 || !pagination.get(0).path("searchable_fields").isBoolean()) {
+                    || !pagination.get(0).path("searchable_fields").isBoolean()) {
                 throw new UnsupportedOperationException("Expected one searchable_fields pagination instruction: " + path);
             }
-            var search = pagination.get(0).get("searchable_fields").booleanValue() && metadata.has("SEARCHABLE_FIELDS")
-                    ? readFields(metadata.get("SEARCHABLE_FIELDS"), fieldTypes, path) : List.<String>of();
-            if (search.stream().anyMatch(name -> !fieldTypes.get(name).equals("String"))) {
-                throw new UnsupportedOperationException("Pagination search expects String fields: " + path);
-            }
-            result.addAll(pagination(entity, id, fieldTypes.get(id), search, graph));
+            var instruction = pagination.get(0);
+            instruction.fieldNames().forEachRemaining(key -> {
+                if (!Set.of("by_fields", "is_nulls", "is_not_nulls", "searchable_fields").contains(key)) {
+                    throw new UnsupportedOperationException("Unsupported pagination option " + key + ": " + path);
+                }
+            });
+            PageFilter filter = new PageFilter(
+                    optionalFields(instruction, "by_fields", fieldTypes, path).stream().sorted().toList(),
+                    optionalFields(instruction, "is_nulls", fieldTypes, path),
+                    optionalFields(instruction, "is_not_nulls", fieldTypes, path));
+            boolean searches = instruction.get("searchable_fields").booleanValue();
+            var search = searches ? globalSearchFields(metadata.path("SEARCHABLE_FIELDS"), fieldTypes, path)
+                    : List.<String>of();
+            result.addAll(pagination(entity, id, fieldTypes, search, searches, graph, filter));
         }
         return result;
     }
@@ -173,36 +189,60 @@ final class RepositoryQueries {
         return List.copyOf(names);
     }
 
-    private static List<String> pagination(String entity, String id, String idType, List<String> search, Graph graph) {
+    private static List<String> optionalFields(JsonNode object, String key, Map<String, String> types, Path path) {
+        return object.has(key) ? readFields(object.get(key), types, path) : List.of();
+    }
+
+    private static List<String> globalSearchFields(JsonNode setting, Map<String, String> types, Path path) {
+        if (setting.isArray()) {
+            return readFields(setting, types, path).stream().filter(name -> types.get(name).equals("String")).toList();
+        }
+        if (setting.isMissingNode() || (setting.isBoolean() && !setting.booleanValue())) {
+            return List.of();
+        }
+        if (setting.isBoolean()) {
+            return types.entrySet().stream().filter(field -> field.getValue().equals("String"))
+                    .map(Map.Entry::getKey).toList();
+        }
+        throw new IllegalArgumentException("SEARCHABLE_FIELDS must be a boolean or field array: " + path);
+    }
+
+    private static List<String> pagination(String entity, String id, Map<String, String> types,
+                                           List<String> search, boolean searches, Graph graph, PageFilter filter) {
         var result = new ArrayList<String>();
-        String source = " FROM " + entity + " a";
+        String idType = types.get(id);
+        List<String> derivedSearch = search.stream().filter(name -> !filter.equal().contains(name)).toList();
         if (graph != null) {
-            List<String> reloadSearch = search.stream().filter(name -> !name.equals(id)).toList();
+            List<String> reloadSearch = derivedSearch.stream().filter(name -> !name.equals(id)).toList();
             for (Graph variant : new Graph[]{null, graph}) {
-                result.add(reload(entity, id, idType, List.of(), variant));
+                String plainSearchMetadata = searches && reloadSearch.isEmpty() ? pythonList(derivedSearch) : "False";
+                result.add(reload(entity, id, idType, List.of(), plainSearchMetadata, variant));
                 if (!reloadSearch.isEmpty()) {
-                    result.add(reload(entity, id, idType, reloadSearch, variant));
+                    result.add(reload(entity, id, idType, reloadSearch, pythonList(derivedSearch), variant));
                 }
             }
         }
         var pages = new TreeMap<String, String>();
-        page(pages, entity, source, id, idType, search, false);
-        page(pages, entity, source, id, idType, search, true);
-        if (graph != null && !search.isEmpty()) {
-            page(pages, entity, source, id, idType, List.of(), true);
+        var filteredSearch = search.stream().filter(name -> !filter.excludes(name)).toList();
+        page(pages, entity, id, types, filteredSearch, false, filter);
+        page(pages, entity, id, types, filteredSearch, true, filter);
+        if (graph != null) {
+            page(pages, entity, id, types, List.of(), true, PageFilter.NONE);
+            page(pages, entity, id, types, derivedSearch, true, PageFilter.NONE);
         }
         result.addAll(pages.values());
         return result;
     }
 
-    private static String reload(String entity, String id, String idType, List<String> search, Graph graph) {
+    private static String reload(String entity, String id, String idType, List<String> search,
+                                 String searchMetadata, Graph graph) {
         String ids = plural(id);
         String predicate = "a." + id + " IN :" + ids;
         if (!search.isEmpty()) {
             predicate = "(" + predicate + ") AND (" + searchPredicate(search) + ")";
         }
         String comment = "'in_field': '" + id + "', 'entity_graphs': " + pythonBoolean(graph != null)
-                + ", 'searchable_fields': " + searchMetadata(search) + ", 'sort': True"
+                + ", 'searchable_fields': " + searchMetadata + ", 'sort': True"
                 + ", 'entity_graph_collection': " + (graph == null ? "None" : graph.metadata())
                 + ", 'searchable_field_length': " + search.size();
         String signature = "List<" + entity + "> findAll" + (graph == null ? "" : graph.withName())
@@ -211,17 +251,49 @@ final class RepositoryQueries {
         return method(comment, graph, "SELECT a FROM " + entity + " a WHERE " + predicate, signature);
     }
 
-    private static void page(Map<String, String> pages, String entity, String source, String id, String idType,
-                               List<String> search, boolean identifier) {
-        String query = "SELECT a" + (identifier ? "." + id : "") + source
-                + (search.isEmpty() ? "" : " WHERE " + searchPredicate(search));
-        String signature = "Page<" + (identifier ? idType : entity) + "> fetchPage"
+    private static void page(Map<String, String> pages, String entity, String id, Map<String, String> types,
+                             List<String> search, boolean identifier, PageFilter filter) {
+        var predicates = new ArrayList<String>();
+        var parts = new StringBuilder();
+        var arguments = new StringBuilder();
+        if (!filter.equal().isEmpty()) {
+            predicates.add(filter.equal().stream().map(name -> "a." + name + " = :" + name)
+                    .collect(Collectors.joining(" AND ")));
+            parts.append(filter.equal().stream().map(RepositoryQueries::upperFirst)
+                    .collect(Collectors.joining("And")));
+            filter.equal().forEach(name -> arguments.append(", ").append(types.get(name)).append(' ').append(name));
+        }
+        filter.nulls().forEach(name -> {
+            predicates.add("a." + name + " IS NULL");
+            parts.append(upperFirst(name)).append("IsNull");
+        });
+        filter.notNulls().forEach(name -> {
+            predicates.add("a." + name + " IS NOT NULL");
+            parts.append(upperFirst(name)).append("IsNotNull");
+        });
+        if (!search.isEmpty()) {
+            predicates.add(searchPredicate(search));
+        }
+        String where = switch (predicates.size()) {
+            case 0 -> "";
+            case 1 -> " WHERE " + predicates.getFirst();
+            default -> " WHERE " + String.join(") AND (", predicates).transform(value -> "(" + value + ")");
+        };
+        String query = "SELECT a" + (identifier ? "." + id : "") + " FROM " + entity + " a" + where;
+        String signature = "Page<" + (identifier ? types.get(id) : entity) + "> fetchPage"
                 + (identifier ? "Of" + upperFirst(plural(id)) : "")
-                + "(Pageable pageable" + searchArguments(search) + ");";
+                + (parts.isEmpty() ? "" : "By" + parts)
+                + "(Pageable pageable" + arguments + searchArguments(search) + ");";
         String comment = "'identifier': " + pythonBoolean(identifier) + ", 'searchable_fields': "
-                + searchMetadata(search) + ", 'entity_graph_collection': None, 'searchable_field_length': "
+                + searchMetadata(search) + fieldComment("by_fields", filter.equal())
+                + fieldComment("is_nulls", filter.nulls()) + fieldComment("is_not_nulls", filter.notNulls())
+                + ", 'entity_graph_collection': None, 'searchable_field_length': "
                 + search.size();
         pages.put(signature, method(comment, null, query, signature));
+    }
+
+    private static String fieldComment(String key, List<String> fields) {
+        return fields.isEmpty() ? "" : ", '" + key + "': " + pythonList(fields);
     }
 
     private static String searchPredicate(List<String> search) {

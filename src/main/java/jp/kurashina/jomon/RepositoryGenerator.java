@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -74,7 +75,7 @@ public final class RepositoryGenerator {
     private static GeneratedRepository render(Path path, ParsedClass parsed) throws IOException {
         String domainPackage = parsed.packageName();
         ClassTree entity = parsed.tree();
-        var fieldTypes = new HashMap<String, String>();
+        var fieldTypes = new LinkedHashMap<String, String>();
         var relations = new HashMap<String, String>();
         String idType = null;
         String idName = null;
@@ -118,11 +119,10 @@ public final class RepositoryGenerator {
             if (!visited.add(type.getSimpleName().toString())) {
                 throw new IllegalArgumentException("Cyclic class hierarchy: " + path);
             }
-            for (var member : type.getMembers()) {
-                if (member instanceof VariableTree field) {
-                    fields.putIfAbsent(field.getName().toString(), field);
-                }
-            }
+            type.getMembers().stream().filter(VariableTree.class::isInstance)
+                    .map(VariableTree.class::cast)
+                    .sorted(Comparator.comparing(field -> field.getName().toString()))
+                    .forEach(field -> fields.putIfAbsent(field.getName().toString(), field));
             if (type.getExtendsClause() == null) {
                 break;
             }

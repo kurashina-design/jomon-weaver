@@ -23,7 +23,7 @@ public final class RepositoryRenderer {
     }
 
     static String render(String domainPackage, String entity, String idType, String insertion,
-                         List<String> methods) {
+                         List<String> methods, List<String> entityImports) {
         if (!domainPackage.endsWith(".domain")) {
             throw new IllegalArgumentException("Expected a package ending in .domain: " + domainPackage);
         }
@@ -40,6 +40,18 @@ public final class RepositoryRenderer {
                 (qualifiedName.startsWith("java.") ? javaImports : imports).add(qualifiedName);
             }
         });
+        var signatures = methods.stream().flatMap(String::lines)
+                .filter(line -> line.endsWith(");") && !line.stripLeading().startsWith("@")).toList();
+        for (String imported : entityImports) {
+            if (!imported.startsWith("java.") || imported.endsWith(".*")) {
+                continue;
+            }
+            String type = imported.substring(imported.lastIndexOf('.') + 1);
+            Pattern reference = Pattern.compile("(?<![\\w$.])" + Pattern.quote(type) + "(?=[<\\[>\\s])");
+            if (signatures.stream().anyMatch(signature -> reference.matcher(signature).find())) {
+                javaImports.add(imported);
+            }
+        }
 
         var output = new StringBuilder()
                 .append("package ").append(repositoryPackage).append(";\n\n");

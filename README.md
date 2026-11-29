@@ -6,6 +6,8 @@ This development snapshot generates Repositories from Java entities in a package
 
 Repository metadata also supports direct `FIND_BY` and `PAGINATION` instructions, and `SERVICE_PAGINATION_COMBINATIONS` for expanding filters. List queries support `FIND_ALL`, `SERVICE_FIND_ALL`, `FIND_ALL_IN`, and `SERVICE_FIND_ALL_IN`, including EntityGraph and sort options.
 
+Use `SEARCHABLE_FIELDS_OPTIONS.exclusion` to omit fields from default searches. An explicit field list on a query selects its own search fields.
+
 ## Try the synthetic fixture
 
 Use JDK 21 and Maven 3.9.9. From the repository root:

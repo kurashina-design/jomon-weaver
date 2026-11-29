@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 /* [REPOSITORY] {
     "SERVICE_FIND_BY": [{"by_fields": ["label"]}],
     "SEARCHABLE_FIELDS": true,
+    "SEARCHABLE_FIELDS_OPTIONS": {"exclusion": ["zone"]},
     "SERVICE_PAGINATION": [{"searchable_fields": true}]
 } [/REPOSITORY] */
 public class CollectionShelf extends AbstractNamedRecord {

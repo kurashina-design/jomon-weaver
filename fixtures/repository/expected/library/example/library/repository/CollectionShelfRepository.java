@@ -15,12 +15,12 @@ public interface CollectionShelfRepository extends JpaRepository<CollectionShelf
     @Query("SELECT a FROM CollectionShelf a WHERE a.label = :label")
     CollectionShelf findByLabel(String label);
 
-    /* {'identifier': False, 'searchable_fields': ['aisle', 'zone', 'label'], 'entity_graph_collection': None, 'searchable_field_length': 3} */
-    @Query("SELECT a FROM CollectionShelf a WHERE a.aisle LIKE CONCAT('%', :aisle, '%') OR a.zone LIKE CONCAT('%', :zone, '%') OR a.label LIKE CONCAT('%', :label, '%')")
-    Page<CollectionShelf> fetchPage(Pageable pageable, String aisle, String zone, String label);
+    /* {'identifier': False, 'searchable_fields': ['aisle', 'label'], 'entity_graph_collection': None, 'searchable_field_length': 2} */
+    @Query("SELECT a FROM CollectionShelf a WHERE a.aisle LIKE CONCAT('%', :aisle, '%') OR a.label LIKE CONCAT('%', :label, '%')")
+    Page<CollectionShelf> fetchPage(Pageable pageable, String aisle, String label);
 
-    /* {'identifier': True, 'searchable_fields': ['aisle', 'zone', 'label'], 'entity_graph_collection': None, 'searchable_field_length': 3} */
-    @Query("SELECT a.id FROM CollectionShelf a WHERE a.aisle LIKE CONCAT('%', :aisle, '%') OR a.zone LIKE CONCAT('%', :zone, '%') OR a.label LIKE CONCAT('%', :label, '%')")
-    Page<Long> fetchPageOfIds(Pageable pageable, String aisle, String zone, String label);
+    /* {'identifier': True, 'searchable_fields': ['aisle', 'label'], 'entity_graph_collection': None, 'searchable_field_length': 2} */
+    @Query("SELECT a.id FROM CollectionShelf a WHERE a.aisle LIKE CONCAT('%', :aisle, '%') OR a.label LIKE CONCAT('%', :label, '%')")
+    Page<Long> fetchPageOfIds(Pageable pageable, String aisle, String label);
 
 }

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.lang.model.element.Modifier;
@@ -32,7 +33,7 @@ public final class RepositoryGenerator {
     record GeneratedRepository(Path relativePath, String source) {
     }
 
-    private record ParsedClass(String packageName, ClassTree tree) {
+    private record ParsedClass(String packageName, ClassTree tree, List<String> imports) {
     }
 
     static Optional<GeneratedRepository> plan(Path entitySource) throws IOException {
@@ -65,7 +66,9 @@ public final class RepositoryGenerator {
                 if (declaration instanceof ClassTree type
                         && fileName.equals(type.getSimpleName() + ".java")) {
                     String packageName = unit.getPackageName() == null ? "" : unit.getPackageName().toString();
-                    return new ParsedClass(packageName, type);
+                    var imports = unit.getImports().stream().filter(entry -> !entry.isStatic())
+                            .map(entry -> entry.getQualifiedIdentifier().toString()).toList();
+                    return new ParsedClass(packageName, type, imports);
                 }
             }
             throw new IllegalArgumentException("No class matching file name: " + entitySource);
@@ -106,7 +109,7 @@ public final class RepositoryGenerator {
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
         var methods = RepositoryQueries.parse(path, name, idName, fieldTypes, relations);
-        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, methods);
+        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, methods, parsed.imports());
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")
                 .resolve(name + "Repository.java");
         return new GeneratedRepository(relativePath, source);

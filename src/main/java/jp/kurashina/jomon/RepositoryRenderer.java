@@ -35,8 +35,19 @@ public final class RepositoryRenderer {
 
         var output = new StringBuilder()
                 .append("package ").append(repositoryPackage).append(";\n\n")
-                .append("import ").append(domainPackage).append('.').append(entity).append(";\n")
-                .append("import org.springframework.data.jpa.repository.JpaRepository;\n");
+                .append("import ").append(domainPackage).append('.').append(entity).append(";\n");
+        String methodBody = String.join("\n", methods);
+        if (methodBody.contains("Page<")) {
+            output.append("import org.springframework.data.domain.Page;\n")
+                    .append("import org.springframework.data.domain.Pageable;\n");
+        }
+        if (methodBody.contains("Sort sort")) {
+            output.append("import org.springframework.data.domain.Sort;\n");
+        }
+        if (methodBody.contains("@EntityGraph(")) {
+            output.append("import org.springframework.data.jpa.repository.EntityGraph;\n");
+        }
+        output.append("import org.springframework.data.jpa.repository.JpaRepository;\n");
         if (!methods.isEmpty()) {
             output.append("import org.springframework.data.jpa.repository.Query;\n");
         }

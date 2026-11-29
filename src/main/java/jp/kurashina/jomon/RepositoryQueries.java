@@ -7,6 +7,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Set;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -24,7 +27,8 @@ final class RepositoryQueries {
     private RepositoryQueries() {
     }
 
-    static List<String> parse(Path path, String entity, Map<String, String> fieldTypes) throws IOException {
+    static List<String> parse(Path path, String entity, String id, Map<String, String> fieldTypes,
+                              Map<String, String> relations) throws IOException {
         String source = Files.readString(path);
         var matcher = METADATA.matcher(source);
         if (!matcher.find()) {
@@ -38,16 +42,23 @@ final class RepositoryQueries {
             throw new IllegalArgumentException("Expected one repository metadata object: " + path);
         }
         metadata.fieldNames().forEachRemaining(key -> {
-            if (!key.equals("SERVICE_FIND_BY")) {
+            if (!Set.of("SERVICE_FIND_BY", "ENTITY_GRAPH_FIELDS", "SERVICE_PAGINATION", "SEARCHABLE_FIELDS")
+                    .contains(key)) {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
         });
+        Graph graph = null;
+        if (metadata.has("ENTITY_GRAPH_FIELDS")) {
+            var fields = readFields(metadata.get("ENTITY_GRAPH_FIELDS"), fieldTypes, path);
+            if (fields.size() != 1 || !relations.containsKey(fields.getFirst())) {
+                throw new UnsupportedOperationException("Expected one to-one EntityGraph field: " + path);
+            }
+            String field = fields.getFirst();
+            graph = new Graph(field, fieldTypes.get(field), relations.get(field));
+        }
         var methods = new TreeMap<String, String>();
         JsonNode instructions = metadata.path("SERVICE_FIND_BY");
-        if (instructions.isMissingNode()) {
-            return List.of();
-        }
-        if (!instructions.isArray()) {
+        if (!instructions.isMissingNode() && !instructions.isArray()) {
             throw new IllegalArgumentException("SERVICE_FIND_BY must be an array: " + path);
         }
         for (JsonNode instruction : instructions) {
@@ -55,31 +66,165 @@ final class RepositoryQueries {
             if (!instruction.isObject() || instruction.size() != 1 || !fields.isArray() || fields.isEmpty()) {
                 throw new IllegalArgumentException("Expected SERVICE_FIND_BY with nonempty by_fields: " + path);
             }
-            var sortedFields = new TreeSet<String>();
-            for (JsonNode field : fields) {
-                String name = field.asText();
-                if (!field.isTextual() || !IDENTIFIER.matcher(name).matches() || !fieldTypes.containsKey(name)
-                        || !sortedFields.add(name)) {
-                    throw new IllegalArgumentException("Invalid SERVICE_FIND_BY field " + field + ": " + path);
-                }
-            }
-            if (sortedFields.size() == 1 && sortedFields.contains("id")) {
-                continue;
-            }
-            String suffix = sortedFields.stream().map(name -> Character.toUpperCase(name.charAt(0))
-                    + name.substring(1)).collect(Collectors.joining("And"));
+            var sortedFields = readFields(fields, fieldTypes, path);
+            String suffix = sortedFields.stream().map(RepositoryQueries::upperFirst)
+                    .collect(Collectors.joining("And"));
             String arguments = sortedFields.stream().map(name -> fieldTypes.get(name) + " " + name)
                     .collect(Collectors.joining(", "));
             String where = sortedFields.stream().map(name -> "a." + name + " = :" + name)
                     .collect(Collectors.joining(" AND "));
-            String fieldList = sortedFields.stream().map(name -> "'" + name + "'")
-                    .collect(Collectors.joining(", ", "[", "]"));
-            String signature = entity + " findBy" + suffix + "(" + arguments + ");";
-            methods.putIfAbsent(signature, "    /* {'by_fields': " + fieldList
-                    + ", 'entity_graphs': False, 'entity_graph_collection': None} */\n"
-                    + "    @Query(\"SELECT a FROM " + entity + " a WHERE " + where + "\")\n"
-                    + "    " + signature + "\n");
+            String comment = "'by_fields': " + pythonList(sortedFields);
+            String query = "SELECT a FROM " + entity + " a WHERE " + where;
+            if (!sortedFields.equals(List.of("id"))) {
+                String signature = entity + " findBy" + suffix + "(" + arguments + ");";
+                methods.putIfAbsent(signature, method(comment + graphMetadata(null), null, query, signature));
+            }
+            if (graph != null) {
+                String signature = entity + " find" + graph.withName() + "By" + suffix + "(" + arguments + ");";
+                methods.putIfAbsent(signature, method(comment + graphMetadata(graph), graph, query, signature));
+            }
         }
-        return List.copyOf(methods.values());
+        var result = new ArrayList<>(methods.values());
+        if (metadata.has("SERVICE_PAGINATION")) {
+            JsonNode pagination = metadata.get("SERVICE_PAGINATION");
+            if (!pagination.isArray() || pagination.size() != 1 || !pagination.get(0).isObject()
+                    || pagination.get(0).size() != 1 || !pagination.get(0).path("searchable_fields").isBoolean()) {
+                throw new UnsupportedOperationException("Expected one searchable_fields pagination instruction: " + path);
+            }
+            var search = pagination.get(0).get("searchable_fields").booleanValue() && metadata.has("SEARCHABLE_FIELDS")
+                    ? readFields(metadata.get("SEARCHABLE_FIELDS"), fieldTypes, path) : List.<String>of();
+            if (search.stream().anyMatch(name -> !fieldTypes.get(name).equals("String"))) {
+                throw new UnsupportedOperationException("Pagination search expects String fields: " + path);
+            }
+            result.addAll(pagination(entity, id, fieldTypes.get(id), search, graph));
+        }
+        return result;
+    }
+
+    private static List<String> readFields(JsonNode fields, Map<String, String> fieldTypes, Path path) {
+        if (!fields.isArray()) {
+            throw new UnsupportedOperationException("Expected an explicit array of field names: " + path);
+        }
+        var names = new TreeSet<String>();
+        for (JsonNode field : fields) {
+            String name = field.asText();
+            if (!field.isTextual() || !IDENTIFIER.matcher(name).matches() || !fieldTypes.containsKey(name)
+                    || !names.add(name)) {
+                throw new IllegalArgumentException("Invalid repository field " + field + ": " + path);
+            }
+        }
+        return List.copyOf(names);
+    }
+
+    private static List<String> pagination(String entity, String id, String idType, List<String> search, Graph graph) {
+        var result = new ArrayList<String>();
+        String source = " FROM " + entity + " a";
+        if (graph != null) {
+            for (Graph variant : new Graph[]{null, graph}) {
+                result.add(reload(entity, id, idType, List.of(), variant));
+                if (!search.isEmpty()) {
+                    result.add(reload(entity, id, idType, search, variant));
+                }
+            }
+        }
+        result.add(page(entity, source, id, idType, search, false));
+        if (graph != null) {
+            result.add(page(entity, source, id, idType, List.of(), true));
+            if (!search.isEmpty()) {
+                result.add(page(entity, source, id, idType, search, true));
+            }
+        }
+        return result;
+    }
+
+    private static String reload(String entity, String id, String idType, List<String> search, Graph graph) {
+        String ids = id + "s";
+        String predicate = "a." + id + " IN :" + ids;
+        if (!search.isEmpty()) {
+            predicate = "(" + predicate + ") AND (" + searchPredicate(search) + ")";
+        }
+        String comment = "'in_field': '" + id + "', 'entity_graphs': " + pythonBoolean(graph != null)
+                + ", 'searchable_fields': " + searchMetadata(search) + ", 'sort': True"
+                + ", 'entity_graph_collection': " + (graph == null ? "None" : graph.metadata())
+                + ", 'searchable_field_length': " + search.size();
+        String signature = "List<" + entity + "> findAll" + (graph == null ? "" : graph.withName())
+                + "By" + upperFirst(id) + "In(Collection<" + idType + "> " + ids
+                + searchArguments(search) + ", Sort sort);";
+        return method(comment, graph, "SELECT a FROM " + entity + " a WHERE " + predicate, signature);
+    }
+
+    private static String page(String entity, String source, String id, String idType,
+                               List<String> search, boolean identifier) {
+        String query = "SELECT a" + (identifier ? "." + id : "") + source
+                + (search.isEmpty() ? "" : " WHERE " + searchPredicate(search));
+        String signature = "Page<" + (identifier ? idType : entity) + "> fetchPage"
+                + (identifier ? "OfIds" : "") + "(Pageable pageable" + searchArguments(search) + ");";
+        String comment = "'identifier': " + pythonBoolean(identifier) + ", 'searchable_fields': "
+                + searchMetadata(search) + ", 'entity_graph_collection': None, 'searchable_field_length': "
+                + search.size();
+        return method(comment, null, query, signature);
+    }
+
+    private static String searchPredicate(List<String> search) {
+        return search.stream().map(name -> "a." + name + " LIKE CONCAT('%', :" + name + ", '%')")
+                .collect(Collectors.joining(" OR "));
+    }
+
+    private static String searchArguments(List<String> search) {
+        return search.stream().map(name -> ", String " + name).collect(Collectors.joining());
+    }
+
+    private static String searchMetadata(List<String> search) {
+        return search.isEmpty() ? "False" : pythonList(search);
+    }
+
+    private static String graphMetadata(Graph graph) {
+        return ", 'entity_graphs': " + pythonBoolean(graph != null) + ", 'entity_graph_collection': "
+                + (graph == null ? "None" : graph.metadata());
+    }
+
+    private static String method(String comment, Graph graph, String query, String signature) {
+        return "    /* {" + comment + "} */\n" + (graph == null ? "" : "    " + graph.annotation() + "\n")
+                + "    @Query(\"" + query + "\")\n    " + signature + "\n";
+    }
+
+    private static String pythonList(List<String> fields) {
+        return fields.stream().map(name -> "'" + name + "'").collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    private static String pythonBoolean(boolean value) {
+        return value ? "True" : "False";
+    }
+
+    private static String upperFirst(String name) {
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
+    private record Graph(String field, String type, String relation) {
+        String withName() {
+            return "With" + upperFirst(field);
+        }
+
+        String annotation() {
+            return "@EntityGraph(attributePaths = { \"" + field + "\" }, type = EntityGraph.EntityGraphType.FETCH)";
+        }
+
+        String metadata() {
+            String pascal = upperFirst(field);
+            String singular = field.substring(0, field.length() - 1);
+            String singularPascal = singular.isEmpty() ? "" : upperFirst(singular);
+            String screaming = field.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toUpperCase(Locale.ROOT);
+            return "{'entity_graph_schemas': [{'class_name': '%s', 'camel_name': '%s', 'pascal_name': '%s', 'label': '%s', "
+                    .formatted(type, field, pascal, pascal)
+                    + "'collection_class_name': '', 'collection_singular_class_name': '', 'annotations': ['@%s'], "
+                    .formatted(relation)
+                    + "'plural_camel_name': '%s', 'plural_pascal_name': '%s', 'singular_camel_name': '%s', "
+                    .formatted(field, pascal, singular)
+                    + "'singular_pascal_name': '%s'}], 'screaming_dependencies': ['%s'], "
+                    .formatted(singularPascal, screaming)
+                    + "'dependencies_screaming_combinations': ['%s'], 'entity_graph_annotations': ['%s'], "
+                    .formatted(screaming, annotation())
+                    + "'with_dependencies': ['%s'], 'instructions': ['%s']}".formatted(withName(), field);
+        }
     }
 }

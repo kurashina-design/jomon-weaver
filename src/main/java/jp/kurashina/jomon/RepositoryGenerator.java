@@ -48,10 +48,16 @@ public final class RepositoryGenerator {
 
     private static String render(Path path, String domainPackage, ClassTree entity) throws IOException {
         var fieldTypes = new HashMap<String, String>();
+        var relations = new HashMap<String, String>();
         String idType = null;
+        String idName = null;
         for (var member : entity.getMembers()) {
             if (member instanceof VariableTree field) {
                 fieldTypes.put(field.getName().toString(), field.getType().toString());
+                field.getModifiers().getAnnotations().stream()
+                        .map(annotation -> annotation.getAnnotationType().toString())
+                        .filter(annotation -> annotation.equals("ManyToOne") || annotation.equals("OneToOne"))
+                        .findFirst().ifPresent(annotation -> relations.put(field.getName().toString(), annotation));
             }
             if (member instanceof VariableTree field && field.getModifiers().getAnnotations().stream()
                     .anyMatch(annotation -> {
@@ -62,6 +68,7 @@ public final class RepositoryGenerator {
                     throw new UnsupportedOperationException("Multiple @Id fields: " + path);
                 }
                 idType = field.getType().toString();
+                idName = field.getName().toString();
             }
         }
         if (idType == null) {
@@ -70,7 +77,7 @@ public final class RepositoryGenerator {
         String name = entity.getSimpleName().toString();
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
-        var methods = RepositoryQueries.parse(path, name, fieldTypes);
+        var methods = RepositoryQueries.parse(path, name, idName, fieldTypes, relations);
         return RepositoryRenderer.render(domainPackage, name, idType, insertion, methods);
     }
 }

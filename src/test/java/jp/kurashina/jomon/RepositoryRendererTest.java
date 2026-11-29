@@ -6,7 +6,6 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class RepositoryRendererTest {
     private static final Path FIXTURE = Path.of("fixtures/repository");
@@ -29,8 +28,8 @@ class RepositoryRendererTest {
     }
 
     @Test
-    void rejectsUnimplementedMetadata() {
-        assertThrows(UnsupportedOperationException.class, () -> RepositoryGenerator.generate(input("Book")));
+    void matchesRepositoryWithEntityGraphAndSearchablePagination() throws IOException {
+        assertEquals(expected("Book"), RepositoryGenerator.generate(input("Book")));
     }
 
     private Path input(String entity) {

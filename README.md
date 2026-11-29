@@ -1,0 +1,18 @@
+# Jomon Weaver
+
+An opinionated source code builder for Spring Data JPA. The same entity sources and metadata produce the same Repository interfaces whoever runs the generator.
+
+This development snapshot generates Repositories from Java entities in a package ending in `.domain`. Give each entity a directly declared `@Id` field. Place optional `<Entity>Repository.txt` declarations beside the entity source. The current metadata support covers `SERVICE_FIND_BY`, a single to-one EntityGraph field, and a single `SERVICE_PAGINATION` instruction with a `searchable_fields` boolean and an optional explicit list of string fields in `SEARCHABLE_FIELDS`.
+
+## Try the synthetic fixture
+
+Use JDK 21 and Maven 3.9.9. From the repository root:
+
+```sh
+mvn install
+mvn -f fixtures/repository/pom.xml clean compile
+diff -r fixtures/repository/expected/library fixtures/repository/target/generated-sources/jomon
+mvn -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true
+```
+
+The [fixture POM](fixtures/repository/pom.xml) binds `generate` to `generate-sources` and points it at a directory of entity source files. The plugin registers `target/generated-sources/jomon` as a compile source root. Check mode compares existing output and reports missing, changed, or unexpected Repository files. To rebuild after removing an entity, run `clean compile`.

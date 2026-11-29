@@ -19,6 +19,13 @@ public final class RepositoryGenerator {
     }
 
     public static String generate(Path entitySource) throws IOException {
+        return plan(entitySource).source();
+    }
+
+    record GeneratedRepository(Path relativePath, String source) {
+    }
+
+    static GeneratedRepository plan(Path entitySource) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
             throw new IllegalStateException("Repository generation requires a JDK");
@@ -46,7 +53,7 @@ public final class RepositoryGenerator {
         }
     }
 
-    private static String render(Path path, String domainPackage, ClassTree entity) throws IOException {
+    private static GeneratedRepository render(Path path, String domainPackage, ClassTree entity) throws IOException {
         var fieldTypes = new HashMap<String, String>();
         var relations = new HashMap<String, String>();
         String idType = null;
@@ -78,6 +85,9 @@ public final class RepositoryGenerator {
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
         var methods = RepositoryQueries.parse(path, name, idName, fieldTypes, relations);
-        return RepositoryRenderer.render(domainPackage, name, idType, insertion, methods);
+        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, methods);
+        Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")
+                .resolve(name + "Repository.java");
+        return new GeneratedRepository(relativePath, source);
     }
 }

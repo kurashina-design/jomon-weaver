@@ -32,6 +32,11 @@ class RepositoryRendererTest {
         assertEquals(expected("Book"), RepositoryGenerator.generate(input("Book")));
     }
 
+    @Test
+    void matchesPaginationWithoutEntityGraphAndPreservesSearchFieldOrder() throws IOException {
+        assertEquals(expected("Zine"), RepositoryGenerator.generate(input("Zine")));
+    }
+
     private Path input(String entity) {
         return FIXTURE.resolve("input/library/" + entity + ".java");
     }

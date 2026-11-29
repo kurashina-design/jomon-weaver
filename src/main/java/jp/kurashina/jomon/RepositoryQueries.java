@@ -8,11 +8,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -66,7 +66,7 @@ final class RepositoryQueries {
             if (!instruction.isObject() || instruction.size() != 1 || !fields.isArray() || fields.isEmpty()) {
                 throw new IllegalArgumentException("Expected SERVICE_FIND_BY with nonempty by_fields: " + path);
             }
-            var sortedFields = readFields(fields, fieldTypes, path);
+            var sortedFields = readFields(fields, fieldTypes, path).stream().sorted().toList();
             String suffix = sortedFields.stream().map(RepositoryQueries::upperFirst)
                     .collect(Collectors.joining("And"));
             String arguments = sortedFields.stream().map(name -> fieldTypes.get(name) + " " + name)
@@ -105,7 +105,7 @@ final class RepositoryQueries {
         if (!fields.isArray()) {
             throw new UnsupportedOperationException("Expected an explicit array of field names: " + path);
         }
-        var names = new TreeSet<String>();
+        var names = new LinkedHashSet<String>();
         for (JsonNode field : fields) {
             String name = field.asText();
             if (!field.isTextual() || !IDENTIFIER.matcher(name).matches() || !fieldTypes.containsKey(name)
@@ -120,25 +120,26 @@ final class RepositoryQueries {
         var result = new ArrayList<String>();
         String source = " FROM " + entity + " a";
         if (graph != null) {
+            List<String> reloadSearch = search.stream().filter(name -> !name.equals(id)).toList();
             for (Graph variant : new Graph[]{null, graph}) {
                 result.add(reload(entity, id, idType, List.of(), variant));
-                if (!search.isEmpty()) {
-                    result.add(reload(entity, id, idType, search, variant));
+                if (!reloadSearch.isEmpty()) {
+                    result.add(reload(entity, id, idType, reloadSearch, variant));
                 }
             }
         }
-        result.add(page(entity, source, id, idType, search, false));
-        if (graph != null) {
-            result.add(page(entity, source, id, idType, List.of(), true));
-            if (!search.isEmpty()) {
-                result.add(page(entity, source, id, idType, search, true));
-            }
+        var pages = new TreeMap<String, String>();
+        page(pages, entity, source, id, idType, search, false);
+        page(pages, entity, source, id, idType, search, true);
+        if (graph != null && !search.isEmpty()) {
+            page(pages, entity, source, id, idType, List.of(), true);
         }
+        result.addAll(pages.values());
         return result;
     }
 
     private static String reload(String entity, String id, String idType, List<String> search, Graph graph) {
-        String ids = id + "s";
+        String ids = plural(id);
         String predicate = "a." + id + " IN :" + ids;
         if (!search.isEmpty()) {
             predicate = "(" + predicate + ") AND (" + searchPredicate(search) + ")";
@@ -153,16 +154,17 @@ final class RepositoryQueries {
         return method(comment, graph, "SELECT a FROM " + entity + " a WHERE " + predicate, signature);
     }
 
-    private static String page(String entity, String source, String id, String idType,
+    private static void page(Map<String, String> pages, String entity, String source, String id, String idType,
                                List<String> search, boolean identifier) {
         String query = "SELECT a" + (identifier ? "." + id : "") + source
                 + (search.isEmpty() ? "" : " WHERE " + searchPredicate(search));
         String signature = "Page<" + (identifier ? idType : entity) + "> fetchPage"
-                + (identifier ? "OfIds" : "") + "(Pageable pageable" + searchArguments(search) + ");";
+                + (identifier ? "Of" + upperFirst(plural(id)) : "")
+                + "(Pageable pageable" + searchArguments(search) + ");";
         String comment = "'identifier': " + pythonBoolean(identifier) + ", 'searchable_fields': "
                 + searchMetadata(search) + ", 'entity_graph_collection': None, 'searchable_field_length': "
                 + search.size();
-        return method(comment, null, query, signature);
+        pages.put(signature, method(comment, null, query, signature));
     }
 
     private static String searchPredicate(List<String> search) {
@@ -200,6 +202,14 @@ final class RepositoryQueries {
         return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 
+    private static String plural(String name) {
+        if (name.length() > 1 && name.endsWith("y")
+                && "aeiou".indexOf(Character.toLowerCase(name.charAt(name.length() - 2))) < 0) {
+            return name.substring(0, name.length() - 1) + "ies";
+        }
+        return name.endsWith("s") ? name + "es" : name + "s";
+    }
+
     private record Graph(String field, String type, String relation) {
         String withName() {
             return "With" + upperFirst(field);
@@ -211,15 +221,17 @@ final class RepositoryQueries {
 
         String metadata() {
             String pascal = upperFirst(field);
-            String singular = field.substring(0, field.length() - 1);
+            String singular = relation.equals("OneToOne") ? field : field.substring(0, field.length() - 1);
+            String plural = relation.equals("OneToOne") ? plural(field) : field;
             String singularPascal = singular.isEmpty() ? "" : upperFirst(singular);
-            String screaming = field.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toUpperCase(Locale.ROOT);
+            String label = pascal.replaceAll("(?<!^)(?=[A-Z])", " ");
+            String screaming = label.replace(' ', '_').toUpperCase(Locale.ROOT);
             return "{'entity_graph_schemas': [{'class_name': '%s', 'camel_name': '%s', 'pascal_name': '%s', 'label': '%s', "
-                    .formatted(type, field, pascal, pascal)
+                    .formatted(type, field, pascal, label)
                     + "'collection_class_name': '', 'collection_singular_class_name': '', 'annotations': ['@%s'], "
                     .formatted(relation)
                     + "'plural_camel_name': '%s', 'plural_pascal_name': '%s', 'singular_camel_name': '%s', "
-                    .formatted(field, pascal, singular)
+                    .formatted(plural, upperFirst(plural), singular)
                     + "'singular_pascal_name': '%s'}], 'screaming_dependencies': ['%s'], "
                     .formatted(singularPascal, screaming)
                     + "'dependencies_screaming_combinations': ['%s'], 'entity_graph_annotations': ['%s'], "

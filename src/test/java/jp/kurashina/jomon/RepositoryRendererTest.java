@@ -41,6 +41,12 @@ class RepositoryRendererTest {
         return FIXTURE.resolve("input/library/" + entity + ".java");
     }
 
+    @Test
+    void inheritsIdAndQueryFieldAcrossTwoSuperclasses() throws IOException {
+        assertEquals(expected("CollectionShelf"), RepositoryGenerator.generate(input("CollectionShelf")));
+        assertEquals(java.util.Optional.empty(), RepositoryGenerator.plan(input("AbstractRecord")));
+    }
+
     private String expected(String entity) throws IOException {
         return Files.readString(FIXTURE.resolve(
                 "expected/library/example/library/repository/" + entity + "Repository.java"));

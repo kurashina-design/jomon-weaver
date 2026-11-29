@@ -23,6 +23,15 @@ final class RepositoryQueries {
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
+    private static final String FIND_ONE = "SERVICE_FIND_ONE_BY";
+    private static final List<PredicateGroup> PREDICATES = List.of(
+            new PredicateGroup("by_fields", "", true),
+            new PredicateGroup("by_not_fields", "Not", true),
+            new PredicateGroup("is_nulls", "IsNull", false),
+            new PredicateGroup("is_not_nulls", "IsNotNull", false));
+
+    private record PredicateGroup(String key, String suffix, boolean argument) {
+    }
 
     private RepositoryQueries() {
     }
@@ -42,7 +51,7 @@ final class RepositoryQueries {
             throw new IllegalArgumentException("Expected one repository metadata object: " + path);
         }
         metadata.fieldNames().forEachRemaining(key -> {
-            if (!Set.of("SERVICE_FIND_BY", "ENTITY_GRAPH_FIELDS", "SERVICE_PAGINATION", "SEARCHABLE_FIELDS")
+            if (!Set.of("SERVICE_FIND_BY", FIND_ONE, "ENTITY_GRAPH_FIELDS", "SERVICE_PAGINATION", "SEARCHABLE_FIELDS")
                     .contains(key)) {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
@@ -84,6 +93,7 @@ final class RepositoryQueries {
                 methods.putIfAbsent(signature, method(comment + graphMetadata(graph), graph, query, signature));
             }
         }
+        addFindOne(methods, metadata.path(FIND_ONE), entity, fieldTypes, path);
         var result = new ArrayList<>(methods.values());
         if (metadata.has("SERVICE_PAGINATION")) {
             JsonNode pagination = metadata.get("SERVICE_PAGINATION");
@@ -99,6 +109,53 @@ final class RepositoryQueries {
             result.addAll(pagination(entity, id, fieldTypes.get(id), search, graph));
         }
         return result;
+    }
+
+    private static void addFindOne(Map<String, String> methods, JsonNode instructions, String entity,
+                                   Map<String, String> types, Path path) {
+        if (instructions.isMissingNode()) {
+            return;
+        }
+        if (!instructions.isArray()) {
+            throw new IllegalArgumentException(FIND_ONE + " must be an array: " + path);
+        }
+        for (JsonNode instruction : instructions) {
+            if (!instruction.isObject()) {
+                throw new IllegalArgumentException("Expected an object in " + FIND_ONE + ": " + path);
+            }
+            var suffixes = new ArrayList<String>();
+            var arguments = new ArrayList<String>();
+            for (PredicateGroup predicate : PREDICATES) {
+                if (!instruction.has(predicate.key())) {
+                    continue;
+                }
+                for (String field : readFields(instruction.get(predicate.key()), types, path)) {
+                    suffixes.add(upperFirst(field) + predicate.suffix());
+                    if (predicate.argument()) {
+                        arguments.add(types.get(field) + " " + field);
+                    }
+                }
+            }
+            if (suffixes.isEmpty()) {
+                throw new IllegalArgumentException(FIND_ONE + " needs at least one predicate: " + path);
+            }
+            var comment = new StringBuilder("'v2_extension': '").append(FIND_ONE).append("'");
+            instruction.fields().forEachRemaining(entry -> {
+                String key = entry.getKey();
+                JsonNode value = entry.getValue();
+                if (key.equals("optional") && value.isBoolean()) {
+                    comment.append(", 'optional': ").append(pythonBoolean(value.booleanValue()));
+                } else if (PREDICATES.stream().anyMatch(predicate -> predicate.key().equals(key))) {
+                    comment.append(", '").append(key).append("': ").append(pythonList(readFields(value, types, path)));
+                } else {
+                    throw new UnsupportedOperationException("Unsupported " + FIND_ONE + " option " + key + ": " + path);
+                }
+            });
+            String resultType = instruction.path("optional").booleanValue() ? "Optional<" + entity + ">" : entity;
+            String signature = resultType + " findBy" + String.join("And", suffixes)
+                    + "(" + String.join(", ", arguments) + ");";
+            methods.putIfAbsent(signature, method(comment.toString(), null, null, signature));
+        }
     }
 
     private static List<String> readFields(JsonNode fields, Map<String, String> fieldTypes, Path path) {
@@ -187,7 +244,8 @@ final class RepositoryQueries {
 
     private static String method(String comment, Graph graph, String query, String signature) {
         return "    /* {" + comment + "} */\n" + (graph == null ? "" : "    " + graph.annotation() + "\n")
-                + "    @Query(\"" + query + "\")\n    " + signature + "\n";
+                + (query == null ? "" : "    @Query(\"" + query + "\")\n")
+                + "    " + signature + "\n";
     }
 
     private static String pythonList(List<String> fields) {

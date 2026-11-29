@@ -48,7 +48,7 @@ public final class RepositoryRenderer {
             output.append("import org.springframework.data.jpa.repository.EntityGraph;\n");
         }
         output.append("import org.springframework.data.jpa.repository.JpaRepository;\n");
-        if (!methods.isEmpty()) {
+        if (methodBody.contains("@Query(")) {
             output.append("import org.springframework.data.jpa.repository.Query;\n");
         }
         output.append("import org.springframework.stereotype.Repository;\n");

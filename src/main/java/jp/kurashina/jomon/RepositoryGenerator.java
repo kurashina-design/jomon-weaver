@@ -9,6 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import javax.lang.model.element.Modifier;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
@@ -19,13 +24,25 @@ public final class RepositoryGenerator {
     }
 
     public static String generate(Path entitySource) throws IOException {
-        return plan(entitySource).source();
+        return plan(entitySource).orElseThrow(() ->
+                new IllegalArgumentException("Abstract class has no Repository: " + entitySource)).source();
     }
 
     record GeneratedRepository(Path relativePath, String source) {
     }
 
-    static GeneratedRepository plan(Path entitySource) throws IOException {
+    private record ParsedClass(String packageName, ClassTree tree) {
+    }
+
+    static Optional<GeneratedRepository> plan(Path entitySource) throws IOException {
+        ParsedClass parsed = parseClass(entitySource);
+        if (parsed.tree().getModifiers().getFlags().contains(Modifier.ABSTRACT)) {
+            return Optional.empty();
+        }
+        return Optional.of(render(entitySource, parsed));
+    }
+
+    private static ParsedClass parseClass(Path entitySource) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
             throw new IllegalStateException("Repository generation requires a JDK");
@@ -46,40 +63,42 @@ public final class RepositoryGenerator {
             for (var declaration : unit.getTypeDecls()) {
                 if (declaration instanceof ClassTree type
                         && fileName.equals(type.getSimpleName() + ".java")) {
-                    return render(entitySource, unit.getPackageName() == null ? "" : unit.getPackageName().toString(), type);
+                    String packageName = unit.getPackageName() == null ? "" : unit.getPackageName().toString();
+                    return new ParsedClass(packageName, type);
                 }
             }
             throw new IllegalArgumentException("No class matching file name: " + entitySource);
         }
     }
 
-    private static GeneratedRepository render(Path path, String domainPackage, ClassTree entity) throws IOException {
+    private static GeneratedRepository render(Path path, ParsedClass parsed) throws IOException {
+        String domainPackage = parsed.packageName();
+        ClassTree entity = parsed.tree();
         var fieldTypes = new HashMap<String, String>();
         var relations = new HashMap<String, String>();
         String idType = null;
         String idName = null;
-        for (var member : entity.getMembers()) {
-            if (member instanceof VariableTree field) {
-                fieldTypes.put(field.getName().toString(), field.getType().toString());
-                field.getModifiers().getAnnotations().stream()
-                        .map(annotation -> annotation.getAnnotationType().toString())
-                        .filter(annotation -> annotation.equals("ManyToOne") || annotation.equals("OneToOne"))
-                        .findFirst().ifPresent(annotation -> relations.put(field.getName().toString(), annotation));
-            }
-            if (member instanceof VariableTree field && field.getModifiers().getAnnotations().stream()
-                    .anyMatch(annotation -> {
-                        String name = annotation.getAnnotationType().toString();
-                        return name.equals("Id") || name.equals("jakarta.persistence.Id");
-                    })) {
+        for (var entry : inheritedFields(path, parsed).entrySet()) {
+            String fieldName = entry.getKey();
+            var field = entry.getValue();
+            fieldTypes.put(fieldName, field.getType().toString());
+            var annotations = field.getModifiers().getAnnotations().stream()
+                    .map(annotation -> annotation.getAnnotationType().toString())
+                    .map(name -> name.startsWith("jakarta.persistence.")
+                            ? name.substring("jakarta.persistence.".length()) : name)
+                    .toList();
+            annotations.stream().filter(name -> name.equals("ManyToOne") || name.equals("OneToOne"))
+                    .findFirst().ifPresent(annotation -> relations.put(fieldName, annotation));
+            if (annotations.contains("Id")) {
                 if (idType != null) {
                     throw new UnsupportedOperationException("Multiple @Id fields: " + path);
                 }
                 idType = field.getType().toString();
-                idName = field.getName().toString();
+                idName = fieldName;
             }
         }
         if (idType == null) {
-            throw new UnsupportedOperationException("Expected a directly declared @Id field: " + path);
+            throw new UnsupportedOperationException("Expected one @Id field in the class hierarchy: " + path);
         }
         String name = entity.getSimpleName().toString();
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
@@ -89,5 +108,37 @@ public final class RepositoryGenerator {
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")
                 .resolve(name + "Repository.java");
         return new GeneratedRepository(relativePath, source);
+    }
+
+    private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity) throws IOException {
+        var fields = new LinkedHashMap<String, VariableTree>();
+        var visited = new HashSet<String>();
+        for (ParsedClass current = entity; current != null; ) {
+            ClassTree type = current.tree();
+            if (!visited.add(type.getSimpleName().toString())) {
+                throw new IllegalArgumentException("Cyclic class hierarchy: " + path);
+            }
+            for (var member : type.getMembers()) {
+                if (member instanceof VariableTree field) {
+                    fields.putIfAbsent(field.getName().toString(), field);
+                }
+            }
+            if (type.getExtendsClause() == null) {
+                break;
+            }
+            String parentName = type.getExtendsClause().toString();
+            if (!javax.lang.model.SourceVersion.isIdentifier(parentName)) {
+                throw new UnsupportedOperationException("Expected a simple superclass name: " + path);
+            }
+            Path parentSource = path.resolveSibling(parentName + ".java");
+            if (!Files.isRegularFile(parentSource)) {
+                throw new UnsupportedOperationException("Superclass source must be beside the entity: " + parentSource);
+            }
+            current = parseClass(parentSource);
+            if (!entity.packageName().equals(current.packageName())) {
+                throw new UnsupportedOperationException("Superclass package must match the entity: " + parentSource);
+            }
+        }
+        return fields;
     }
 }

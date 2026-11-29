@@ -53,7 +53,11 @@ public final class GenerateMojo extends AbstractMojo {
         try (var entries = Files.list(input)) {
             for (Path source : entries.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".java")).sorted().toList()) {
-                var repository = RepositoryGenerator.plan(source);
+                var plan = RepositoryGenerator.plan(source);
+                if (plan.isEmpty()) {
+                    continue;
+                }
+                var repository = plan.get();
                 Path destination = output.resolve(repository.relativePath());
                 if (planned.putIfAbsent(destination, repository.source()) != null) {
                     throw new IllegalArgumentException("Duplicate repository output: " + destination);

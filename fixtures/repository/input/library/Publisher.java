@@ -12,8 +12,13 @@ public class Publisher {
             {"by_fields": ["name", "country"]},
             {"by_fields": ["name"]},
             {"by_fields": ["id"]}
+        ],
+        "SERVICE_FIND_ONE_BY": [
+            {"by_fields": ["name"], "is_nulls": ["retiredAt"], "optional": true},
+            {"by_not_fields": ["country"], "is_not_nulls": ["retiredAt"]}
         ]
     } [/REPOSITORY] */
     private String name;
     private String country;
+    private String retiredAt;
 }

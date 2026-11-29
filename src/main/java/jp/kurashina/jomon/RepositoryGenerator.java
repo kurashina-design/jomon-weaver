@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.HashMap;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
@@ -46,11 +47,12 @@ public final class RepositoryGenerator {
     }
 
     private static String render(Path path, String domainPackage, ClassTree entity) throws IOException {
-        if (Files.readString(path).contains("[REPOSITORY]")) {
-            throw new UnsupportedOperationException("Repository metadata is not supported yet: " + path);
-        }
+        var fieldTypes = new HashMap<String, String>();
         String idType = null;
         for (var member : entity.getMembers()) {
+            if (member instanceof VariableTree field) {
+                fieldTypes.put(field.getName().toString(), field.getType().toString());
+            }
             if (member instanceof VariableTree field && field.getModifiers().getAnnotations().stream()
                     .anyMatch(annotation -> {
                         String name = annotation.getAnnotationType().toString();
@@ -68,6 +70,7 @@ public final class RepositoryGenerator {
         String name = entity.getSimpleName().toString();
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
-        return RepositoryRenderer.render(domainPackage, name, idType, insertion);
+        var methods = RepositoryQueries.parse(path, name, fieldTypes);
+        return RepositoryRenderer.render(domainPackage, name, idType, insertion, methods);
     }
 }

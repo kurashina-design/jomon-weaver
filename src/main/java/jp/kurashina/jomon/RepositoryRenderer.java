@@ -1,6 +1,7 @@
 package jp.kurashina.jomon;
 
 import java.util.Map;
+import java.util.List;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
@@ -17,15 +18,17 @@ public final class RepositoryRenderer {
     private RepositoryRenderer() {
     }
 
-    public static String render(String domainPackage, String entity, String idType, String insertion) {
+    static String render(String domainPackage, String entity, String idType, String insertion,
+                         List<String> methods) {
         if (!domainPackage.endsWith(".domain")) {
             throw new IllegalArgumentException("Expected a package ending in .domain: " + domainPackage);
         }
         String repositoryPackage = domainPackage.substring(0, domainPackage.length() - ".domain".length())
                 + ".repository";
         var javaImports = new TreeSet<String>();
+        String bodyTypes = idType + "\n" + insertion + "\n" + String.join("\n", methods);
         JAVA_IMPORTS.forEach((simpleName, qualifiedName) -> {
-            if (Pattern.compile("\\b" + simpleName + "\\b").matcher(idType + "\n" + insertion).find()) {
+            if (Pattern.compile("\\b" + simpleName + "\\b").matcher(bodyTypes).find()) {
                 javaImports.add(qualifiedName);
             }
         });
@@ -33,8 +36,11 @@ public final class RepositoryRenderer {
         var output = new StringBuilder()
                 .append("package ").append(repositoryPackage).append(";\n\n")
                 .append("import ").append(domainPackage).append('.').append(entity).append(";\n")
-                .append("import org.springframework.data.jpa.repository.JpaRepository;\n")
-                .append("import org.springframework.stereotype.Repository;\n");
+                .append("import org.springframework.data.jpa.repository.JpaRepository;\n");
+        if (!methods.isEmpty()) {
+            output.append("import org.springframework.data.jpa.repository.Query;\n");
+        }
+        output.append("import org.springframework.stereotype.Repository;\n");
         if (!javaImports.isEmpty()) {
             output.append('\n');
             javaImports.forEach(name -> output.append("import ").append(name).append(";\n"));
@@ -47,7 +53,11 @@ public final class RepositoryRenderer {
             for (String line : insertion.split("\\R", -1)) {
                 output.append("    ").append(line).append('\n');
             }
-            output.append("\n\n\n");
+            output.append(methods.isEmpty() ? "\n\n\n" : "\n");
+        }
+        if (!methods.isEmpty()) {
+            output.append('\n');
+            methods.forEach(method -> output.append(method).append('\n'));
         }
         return output.append("}\n").toString();
     }

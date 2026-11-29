@@ -24,6 +24,11 @@ class RepositoryRendererTest {
     }
 
     @Test
+    void matchesRepositoryWithFindByQueries() throws IOException {
+        assertEquals(expected("Publisher"), RepositoryGenerator.generate(input("Publisher")));
+    }
+
+    @Test
     void rejectsUnimplementedMetadata() {
         assertThrows(UnsupportedOperationException.class, () -> RepositoryGenerator.generate(input("Book")));
     }

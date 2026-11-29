@@ -8,6 +8,8 @@ Repository metadata also supports direct `FIND_BY` and `PAGINATION` instructions
 
 Use `SEARCHABLE_FIELDS_OPTIONS.exclusion` to omit fields from default searches. An explicit field list on a query selects its own search fields.
 
+The plugin warns about v2 compatibility instructions that have no effect on Repository generation, including `FETCH_PAGE` and `SERVICE_FIND_BY.is_nulls`.
+
 ## Try the synthetic fixture
 
 Use JDK 21 and Maven 3.9.9. From the repository root:

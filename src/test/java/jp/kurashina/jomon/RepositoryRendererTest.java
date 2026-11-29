@@ -15,7 +15,10 @@ class RepositoryRendererTest {
 
     @Test
     void matchesPlainRepository() throws IOException {
-        assertEquals(expected("Loan"), RepositoryGenerator.generate(input("Loan")));
+        var loan = RepositoryGenerator.plan(input("Loan")).orElseThrow();
+        assertEquals(expected("Loan"), loan.source());
+        assertEquals(1, loan.warnings().size());
+        assertTrue(loan.warnings().getFirst().contains("FETCH_PAGE is ignored"));
     }
 
     @Test
@@ -31,7 +34,10 @@ class RepositoryRendererTest {
 
     @Test
     void matchesRepositoryWithFindByQueries() throws IOException {
-        assertEquals(expected("Publisher"), RepositoryGenerator.generate(input("Publisher")));
+        var publisher = RepositoryGenerator.plan(input("Publisher")).orElseThrow();
+        assertEquals(expected("Publisher"), publisher.source());
+        assertEquals(1, publisher.warnings().size());
+        assertTrue(publisher.warnings().getFirst().contains("SERVICE_FIND_BY.is_nulls is ignored"));
     }
 
     @Test

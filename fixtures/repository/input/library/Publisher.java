@@ -12,7 +12,7 @@ public class Publisher {
         "FIND_BY": [{"by_fields": ["imprint"]}, {"by_fields": ["catalogCode"]}],
         "SERVICE_FIND_BY": [
             {"by_fields": ["name", "country"]},
-            {"by_fields": ["name"]},
+            {"by_fields": ["name"], "is_nulls": ["retiredAt"]},
             {"by_fields": ["id"]}
         ],
         "SERVICE_FIND_ONE_BY": [

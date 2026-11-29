@@ -58,6 +58,7 @@ public final class GenerateMojo extends AbstractMojo {
                     continue;
                 }
                 var repository = plan.get();
+                repository.warnings().forEach(warning -> getLog().warn(warning));
                 Path destination = output.resolve(repository.relativePath());
                 if (planned.putIfAbsent(destination, repository.source()) != null) {
                     throw new IllegalArgumentException("Duplicate repository output: " + destination);

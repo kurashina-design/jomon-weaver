@@ -9,6 +9,7 @@ public class Loan {
     private Long id;
     /* [REPOSITORY] {
         "ENTITY_GRAPH_FIELDS": false,
+        "FETCH_PAGE": true,
         "BASIC_SAVE": true,
         "BASIC_FIND_ALL": false
     } [/REPOSITORY] */

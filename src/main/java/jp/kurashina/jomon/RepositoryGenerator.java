@@ -30,7 +30,7 @@ public final class RepositoryGenerator {
                 new IllegalArgumentException("Abstract class has no Repository: " + entitySource)).source();
     }
 
-    record GeneratedRepository(Path relativePath, String source) {
+    record GeneratedRepository(Path relativePath, String source, List<String> warnings) {
     }
 
     private record ParsedClass(String packageName, ClassTree tree, List<String> imports) {
@@ -108,11 +108,12 @@ public final class RepositoryGenerator {
         String name = entity.getSimpleName().toString();
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
-        var methods = RepositoryQueries.parse(path, name, idName, fieldTypes, relations);
-        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, methods, parsed.imports());
+        var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations);
+        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, queries.methods(),
+                parsed.imports());
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")
                 .resolve(name + "Repository.java");
-        return new GeneratedRepository(relativePath, source);
+        return new GeneratedRepository(relativePath, source, queries.warnings());
     }
 
     private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity) throws IOException {

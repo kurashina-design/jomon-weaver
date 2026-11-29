@@ -85,15 +85,18 @@ final class RepositoryQueries {
     private RepositoryQueries() {
     }
 
-    static List<String> parse(Path path, String entity, String id, Map<String, String> fieldTypes,
-                              Map<String, String> relations) throws IOException {
+    record Queries(List<String> methods, List<String> warnings) {
+    }
+
+    static Queries parse(Path path, String entity, String id, Map<String, String> fieldTypes,
+                         Map<String, String> relations) throws IOException {
         String source = Files.readString(path);
         var matcher = METADATA.matcher(source);
         if (!matcher.find()) {
             if (source.contains("[REPOSITORY]")) {
                 throw new IllegalArgumentException("Malformed repository metadata: " + path);
             }
-            return List.of();
+            return new Queries(List.of(), List.of());
         }
         JsonNode metadata;
         try {
@@ -108,8 +111,11 @@ final class RepositoryQueries {
         if (matcher.find() || metadata == null || !metadata.isObject()) {
             throw new IllegalArgumentException("Expected one repository metadata object: " + path);
         }
+        var warnings = new ArrayList<String>();
         metadata.fieldNames().forEachRemaining(key -> {
-            if (!METADATA_KEYS.contains(key) && !NON_REPOSITORY_KEYS.contains(key)) {
+            if (key.equals("FETCH_PAGE")) {
+                warnings.add(path + ": FETCH_PAGE is ignored; use SERVICE_PAGINATION to generate page queries.");
+            } else if (!METADATA_KEYS.contains(key) && !NON_REPOSITORY_KEYS.contains(key)) {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
         });
@@ -128,8 +134,8 @@ final class RepositoryQueries {
             throw new IllegalArgumentException("entity_graphs must be a boolean or path array: " + path);
         };
         var methods = new TreeMap<String, String>();
-        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, false);
-        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, true);
+        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, false, warnings);
+        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, true, warnings);
         addFindOne(methods, metadata.path(FIND_ONE), entity, fieldTypes, path);
         var result = new ArrayList<>(methods.values());
         var lists = new OrderedMethods();
@@ -143,12 +149,12 @@ final class RepositoryQueries {
         var pages = RepositoryPagination.render(metadata, entity, id, fieldTypes, graphs, path, membership);
         result.addAll(membership.rendered());
         result.addAll(pages);
-        return result;
+        return new Queries(List.copyOf(result), List.copyOf(warnings));
     }
 
     private static void addFindBy(Map<String, String> methods, JsonNode metadata, String entity,
                                   Map<String, String> fieldTypes, GraphSelection selectGraphs, Path path,
-                                  boolean service) {
+                                  boolean service, List<String> warnings) {
         String key = service ? "SERVICE_FIND_BY" : "FIND_BY";
         for (JsonNode instruction : instructions(metadata, key, path)) {
             var options = readOptions(instruction, path);
@@ -157,7 +163,9 @@ final class RepositoryQueries {
             if (fields.isEmpty()) {
                 throw new IllegalArgumentException("Expected " + key + " with nonempty by_fields: " + path);
             }
-            options.remove("is_nulls");
+            if (options.remove("is_nulls") != null && service && !instruction.path("is_nulls").isEmpty()) {
+                warnings.add(path + ": SERVICE_FIND_BY.is_nulls is ignored; use SERVICE_FIND_ONE_BY for null predicates.");
+            }
             options.put("by_fields", pythonList(fields));
             String suffix = fields.stream().map(RepositoryQueries::upperFirst).collect(Collectors.joining("And"));
             String arguments = fields.stream().map(name -> fieldTypes.get(name) + " " + name)

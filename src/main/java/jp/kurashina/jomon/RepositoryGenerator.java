@@ -88,7 +88,8 @@ public final class RepositoryGenerator {
                     .map(name -> name.startsWith("jakarta.persistence.")
                             ? name.substring("jakarta.persistence.".length()) : name)
                     .toList();
-            annotations.stream().filter(name -> name.equals("ManyToOne") || name.equals("OneToOne"))
+            annotations.stream().filter(name -> java.util.Set.of("ManyToOne", "OneToOne", "OneToMany", "ManyToMany")
+                            .contains(name))
                     .findFirst().ifPresent(annotation -> relations.put(fieldName, annotation));
             if (annotations.contains("Id")) {
                 if (idType != null) {

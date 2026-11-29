@@ -2,7 +2,7 @@
 
 An opinionated source code builder for Spring Data JPA. The same entity sources and metadata produce the same Repository interfaces whoever runs the generator.
 
-This development snapshot generates Repositories from Java entities in a package ending in `.domain`. Give each entity an `@Id` field, directly or through superclass sources in the same directory and package. Place optional `<Entity>Repository.txt` declarations beside the entity source. The current metadata support covers `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY` with equality, negation and null predicates, combinations of to-one EntityGraph fields, and `SERVICE_PAGINATION` with equality and null filters. Enable pagination search with a boolean or field list in `searchable_fields`. Use `SEARCHABLE_FIELDS` to configure the default string fields.
+This development snapshot generates Repositories from Java entities in a package ending in `.domain`. Give each entity an `@Id` field, directly or through superclass sources in the same directory and package. Place optional `<Entity>Repository.txt` declarations beside the entity source. The current metadata support covers `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY` with equality, negation and null predicates, EntityGraph combinations with to-one and collection associations and nested paths, and `SERVICE_PAGINATION` with equality and null filters. Enable pagination search with a boolean or field list in `searchable_fields`. Use `SEARCHABLE_FIELDS` to configure the default string fields.
 
 ## Try the synthetic fixture
 

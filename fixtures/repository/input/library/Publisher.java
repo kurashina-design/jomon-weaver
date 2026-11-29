@@ -16,7 +16,9 @@ public class Publisher {
         "SERVICE_FIND_ONE_BY": [
             {"by_fields": ["name"], "is_nulls": ["retiredAt"], "optional": true},
             {"by_not_fields": ["country"], "is_not_nulls": ["retiredAt"]}
-        ]
+        ],
+        "FIND_ALL": [{"by_not_fields": ["country"], "is_nulls": ["retiredAt"]}],
+        "FIND_ALL_IN": [{"not_in_field": "country"}]
     } [/REPOSITORY] */
     private String name;
     private String country;

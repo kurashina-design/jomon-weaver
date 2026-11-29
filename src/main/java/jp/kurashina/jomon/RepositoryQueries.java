@@ -29,6 +29,9 @@ final class RepositoryQueries {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
     private static final String FIND_ONE = "SERVICE_FIND_ONE_BY";
+    private static final Set<String> METADATA_KEYS = Set.of("SERVICE_FIND_BY", FIND_ONE, "ENTITY_GRAPH_FIELDS",
+            "SERVICE_PAGINATION", "SEARCHABLE_FIELDS", "PLURALITY", "FIND_ALL", "SERVICE_FIND_ALL", "FIND_ALL_IN",
+            "SERVICE_FIND_ALL_IN");
     private static final List<PredicateGroup> PREDICATES = List.of(
             new PredicateGroup("by_fields", "", true),
             new PredicateGroup("by_not_fields", "Not", true),
@@ -37,6 +40,16 @@ final class RepositoryQueries {
 
     private record PredicateGroup(String key, String suffix, boolean argument) {
     }
+
+    private record ListFilter(String key, String joiner, String comparison, String suffix, boolean argument) {
+    }
+
+    private static final List<ListFilter> LIST_FILTERS = List.of(
+            new ListFilter("by_fields", " AND ", " = :", "", true),
+            new ListFilter("by_or_fields", " OR ", " = :", "", true),
+            new ListFilter("by_not_fields", " AND ", " != :", "Not", true),
+            new ListFilter("is_nulls", " AND ", " IS NULL", "IsNull", false),
+            new ListFilter("is_not_nulls", " AND ", " IS NOT NULL", "IsNotNull", false));
 
     private record PageFilter(List<String> equal, List<String> nulls, List<String> notNulls) {
         private static final PageFilter NONE = new PageFilter(List.of(), List.of(), List.of());
@@ -94,9 +107,7 @@ final class RepositoryQueries {
             throw new IllegalArgumentException("Expected one repository metadata object: " + path);
         }
         metadata.fieldNames().forEachRemaining(key -> {
-            if (!Set.of("SERVICE_FIND_BY", FIND_ONE, "ENTITY_GRAPH_FIELDS", "SERVICE_PAGINATION", "SEARCHABLE_FIELDS",
-                    "PLURALITY")
-                    .contains(key)) {
+            if (!METADATA_KEYS.contains(key)) {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
         });
@@ -131,10 +142,222 @@ final class RepositoryQueries {
         }
         addFindOne(methods, metadata.path(FIND_ONE), entity, fieldTypes, path);
         var result = new ArrayList<>(methods.values());
+        var lists = new OrderedMethods();
+        addFindAll(lists, metadata, entity, fieldTypes, graphs, path, false);
+        addFindAll(lists, metadata, entity, fieldTypes, graphs, path, true);
+        result.addAll(lists.rendered());
+
+        var membership = new OrderedMethods();
+        addFindAllIn(membership, metadata, entity, fieldTypes, graphs, path, false);
+        addFindAllIn(membership, metadata, entity, fieldTypes, graphs, path, true);
+        List<String> pages = List.of();
         if (metadata.has("SERVICE_PAGINATION")) {
-            result.addAll(pagination(entity, id, fieldTypes, graphs, paginationRequests(metadata, fieldTypes, path)));
+            pages = pagination(entity, id, fieldTypes, graphs, paginationRequests(metadata, fieldTypes, path), membership);
         }
+        result.addAll(membership.rendered());
+        result.addAll(pages);
         return result;
+    }
+
+    private static void addFindAll(OrderedMethods methods, JsonNode metadata, String entity,
+                                   Map<String, String> types, List<Graph> graphs, Path path, boolean service) {
+        String key = service ? "SERVICE_FIND_ALL" : "FIND_ALL";
+        for (JsonNode instruction : instructions(metadata, key, path)) {
+            var options = readOptions(instruction, path);
+            var predicates = new ArrayList<String>();
+            var name = new StringBuilder();
+            var arguments = new ArrayList<String>();
+            var excluded = new HashSet<String>();
+            boolean usesServiceFilters = false;
+            for (var filter : LIST_FILTERS) {
+                var fields = optionalFields(instruction, filter.key(), types, path);
+                if (fields.isEmpty()) {
+                    continue;
+                }
+                if (filter.argument()) {
+                    fields = fields.stream().sorted().toList();
+                    String methodJoiner = filter.key().equals("by_or_fields") ? "Or" : "And";
+                    name.append("By").append(fields.stream().map(field -> upperFirst(field) + filter.suffix())
+                            .collect(Collectors.joining(methodJoiner)));
+                    fields.forEach(field -> arguments.add(types.get(field) + " " + field));
+                } else {
+                    fields.forEach(field -> name.append(upperFirst(field)).append(filter.suffix()));
+                }
+                predicates.add(fields.stream().map(field -> "a." + field + filter.comparison()
+                        + (filter.argument() ? field : "")).collect(Collectors.joining(filter.joiner())));
+                if (!filter.key().equals("by_not_fields")) {
+                    excluded.addAll(fields);
+                }
+                usesServiceFilters |= !filter.key().equals("by_not_fields") && !filter.key().equals("by_or_fields");
+            }
+            validateOptions(options, Set.of("searchable_fields", "sort", "entity_graphs"),
+                    LIST_FILTERS.stream().map(ListFilter::key).toList(), path);
+            var search = searchFields(instruction, metadata, types, path).stream()
+                    .filter(field -> !excluded.contains(field)).toList();
+            if (!search.isEmpty()) {
+                predicates.add(searchPredicate(search));
+                search.forEach(field -> arguments.add("String " + field));
+            }
+            if (trueOption(instruction, "sort", path)) {
+                arguments.add("Sort sort");
+            }
+            boolean wantsGraphs = trueOption(instruction, "entity_graphs", path);
+            String query = "SELECT a FROM " + entity + " a" + whereClause(predicates);
+            if (!wantsGraphs && (!name.isEmpty() || !search.isEmpty())) {
+                var comment = new LinkedHashMap<String, String>();
+                if (!graphs.isEmpty() || (service && usesServiceFilters)) {
+                    comment.put("entity_graphs", "False");
+                }
+                options.forEach((option, value) -> {
+                    if (!option.equals("entity_graphs")) {
+                        comment.put(option, value);
+                    }
+                });
+                finishListMethod(methods, entity, name.toString(), arguments, comment, null, search.size(), query);
+            }
+            if (wantsGraphs || (service && !instruction.has("entity_graphs"))) {
+                for (var graph : graphs) {
+                    var comment = new LinkedHashMap<>(options);
+                    comment.remove("searchable_fields", "False");
+                    comment.put("entity_graphs", "True");
+                    finishListMethod(methods, entity, name.toString(), arguments, comment, graph, search.size(), query);
+                }
+            }
+        }
+    }
+
+    private static void addFindAllIn(OrderedMethods methods, JsonNode metadata, String entity,
+                                     Map<String, String> types, List<Graph> graphs, Path path, boolean service) {
+        String key = service ? "SERVICE_FIND_ALL_IN" : "FIND_ALL_IN";
+        for (JsonNode instruction : instructions(metadata, key, path)) {
+            var options = readOptions(instruction, path);
+            validateOptions(options, Set.of("in_field", "not_in_field", "searchable_fields", "sort", "entity_graphs"),
+                    List.of(), path);
+            boolean notIn = instruction.has("not_in_field");
+            String fieldKey = notIn ? "not_in_field" : "in_field";
+            String field = instruction.path(fieldKey).asText();
+            if ((notIn && instruction.has("in_field")) || !types.containsKey(field)) {
+                throw new IllegalArgumentException("Expected one valid in_field or not_in_field: " + path);
+            }
+            String argument = plural(field);
+            var search = searchFields(instruction, metadata, types, path).stream()
+                    .filter(name -> !name.equals(field)).toList();
+            boolean sorted = trueOption(instruction, "sort", path);
+            boolean wantsGraphs = trueOption(instruction, "entity_graphs", path);
+            var arguments = new ArrayList<String>();
+            arguments.add("Collection<" + types.get(field) + "> " + argument);
+            search.forEach(name -> arguments.add("String " + name));
+            if (sorted) {
+                arguments.add("Sort sort");
+            }
+            var predicates = new ArrayList<String>();
+            predicates.add("a." + field + (notIn ? " NOT IN :" : " IN :") + argument);
+            if (!search.isEmpty()) {
+                predicates.add(searchPredicate(search));
+            }
+            String query = "SELECT a FROM " + entity + " a" + whereClause(predicates);
+            String name = "By" + upperFirst(field) + (notIn ? "NotIn" : "In");
+            var variants = new ArrayList<Graph>();
+            if (!wantsGraphs) {
+                variants.add(null);
+            }
+            if (wantsGraphs || service) {
+                variants.addAll(graphs);
+            }
+            for (var graph : variants) {
+                var comment = new LinkedHashMap<String, String>();
+                String withGraph = pythonBoolean(graph != null);
+                if (service && !instruction.has("searchable_fields")) {
+                    comment.put("entity_graphs", withGraph);
+                    comment.put("in_field", "'" + field + "'");
+                    if (sorted) {
+                        comment.put("sort", "True");
+                    }
+                } else if (!service && !instruction.has("searchable_fields") && !instruction.has("entity_graphs")) {
+                    comment.putAll(options);
+                } else {
+                    comment.put(fieldKey, "'" + field + "'");
+                    comment.put("entity_graphs", withGraph);
+                    comment.put("searchable_fields", options.getOrDefault("searchable_fields", "False"));
+                    comment.put("sort", options.getOrDefault("sort", "False"));
+                }
+                finishListMethod(methods, entity, name, arguments, comment, graph, search.size(), query);
+            }
+        }
+    }
+
+    private static void finishListMethod(OrderedMethods methods, String entity, String name, List<String> arguments,
+                                         Map<String, String> comment, Graph graph, int searchCount, String query) {
+        comment.put("entity_graph_collection", graph == null ? "None" : graph.metadata());
+        comment.put("searchable_field_length", Integer.toString(searchCount));
+        String content = comment.entrySet().stream().map(entry -> "'" + entry.getKey() + "': " + entry.getValue())
+                .collect(Collectors.joining(", "));
+        String signature = "List<" + entity + "> findAll" + (graph == null ? "" : graph.withName())
+                + name + "(" + String.join(", ", arguments) + ");";
+        methods.add(signature, content, graph, query);
+    }
+
+    private static JsonNode instructions(JsonNode metadata, String key, Path path) {
+        var value = metadata.path(key);
+        if (!value.isMissingNode() && !value.isArray()) {
+            throw new IllegalArgumentException(key + " must be an array: " + path);
+        }
+        return value;
+    }
+
+    private static Map<String, String> readOptions(JsonNode instruction, Path path) {
+        if (!instruction.isObject()) {
+            throw new IllegalArgumentException("Expected a query instruction object: " + path);
+        }
+        var options = new LinkedHashMap<String, String>();
+        instruction.fields().forEachRemaining(entry -> {
+            var value = entry.getValue();
+            String formatted;
+            if (value.isBoolean()) {
+                formatted = pythonBoolean(value.booleanValue());
+            } else if (value.isTextual() && IDENTIFIER.matcher(value.asText()).matches()) {
+                formatted = "'" + value.asText() + "'";
+            } else if (value.isArray()) {
+                var fields = new ArrayList<String>();
+                for (var item : value) {
+                    if (!item.isTextual() || !IDENTIFIER.matcher(item.asText()).matches()) {
+                        throw new IllegalArgumentException("Expected field names for " + entry.getKey() + ": " + path);
+                    }
+                    fields.add(item.asText());
+                }
+                formatted = pythonList(fields);
+            } else {
+                throw new IllegalArgumentException("Invalid query option " + entry.getKey() + ": " + path);
+            }
+            options.put(entry.getKey(), formatted);
+        });
+        return options;
+    }
+
+    private static void validateOptions(Map<String, String> options, Set<String> allowed,
+                                        List<String> additional, Path path) {
+        for (String key : options.keySet()) {
+            if (!allowed.contains(key) && !additional.contains(key)) {
+                throw new UnsupportedOperationException("Unsupported query option " + key + ": " + path);
+            }
+        }
+    }
+
+    private static boolean trueOption(JsonNode instruction, String key, Path path) {
+        var value = instruction.path(key);
+        if (!value.isBoolean() && !value.isMissingNode()) {
+            throw new IllegalArgumentException(key + " must be a boolean: " + path);
+        }
+        return value.booleanValue();
+    }
+
+    private static List<String> searchFields(JsonNode instruction, JsonNode metadata, Map<String, String> types,
+                                             Path path) {
+        var value = instruction.path("searchable_fields");
+        if (value.isBoolean() && value.booleanValue()) {
+            return globalSearchFields(metadata.path("SEARCHABLE_FIELDS"), types, path);
+        }
+        return globalSearchFields(value, types, path);
     }
 
     private static void addFindOne(Map<String, String> methods, JsonNode instructions, String entity,
@@ -274,9 +497,8 @@ final class RepositoryQueries {
     }
 
     private static List<String> pagination(String entity, String id, Map<String, String> types,
-                                           List<Graph> graphs, List<PaginationRequest> requests) {
+                                           List<Graph> graphs, List<PaginationRequest> requests, OrderedMethods reloads) {
         var pages = new OrderedMethods();
-        var reloads = new OrderedMethods();
         var pageCollisions = collidingArities(requests.stream().map(PaginationRequest::derivedSearch).toList());
         var reloadCollisions = collidingArities(requests.stream().map(request -> request.reloadSearch(id)).toList());
         var variants = new ArrayList<Graph>();
@@ -306,9 +528,7 @@ final class RepositoryQueries {
                 reload(reloads, entity, id, types.get(id), List.of(), "False", variant);
             }
         }
-        var result = new ArrayList<>(reloads.rendered());
-        result.addAll(pages.rendered());
-        return result;
+        return pages.rendered();
     }
 
     private static void reload(OrderedMethods methods, String entity, String id, String idType, List<String> search,
@@ -351,12 +571,7 @@ final class RepositoryQueries {
         if (!search.isEmpty()) {
             predicates.add(searchPredicate(search));
         }
-        String where = switch (predicates.size()) {
-            case 0 -> "";
-            case 1 -> " WHERE " + predicates.getFirst();
-            default -> " WHERE " + String.join(") AND (", predicates).transform(value -> "(" + value + ")");
-        };
-        String query = "SELECT a" + (identifier ? "." + id : "") + " FROM " + entity + " a" + where;
+        String query = "SELECT a" + (identifier ? "." + id : "") + " FROM " + entity + " a" + whereClause(predicates);
         String signature = "Page<" + (identifier ? types.get(id) : entity) + "> fetchPage"
                 + (identifier ? "Of" + upperFirst(plural(id)) : "")
                 + (parts.isEmpty() ? "" : "By" + parts)
@@ -371,6 +586,14 @@ final class RepositoryQueries {
 
     private static String fieldComment(String key, List<String> fields) {
         return fields.isEmpty() ? "" : ", '" + key + "': " + pythonList(fields);
+    }
+
+    private static String whereClause(List<String> predicates) {
+        return switch (predicates.size()) {
+            case 0 -> "";
+            case 1 -> " WHERE " + predicates.getFirst();
+            default -> " WHERE (" + String.join(") AND (", predicates) + ")";
+        };
     }
 
     private static String searchPredicate(List<String> search) {

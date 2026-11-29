@@ -12,6 +12,10 @@ public class Book {
         "ENTITY_GRAPH_FIELDS": ["publisher", "author"],
         "SEARCHABLE_FIELDS": ["title", "genre"],
         "SERVICE_FIND_BY": [{"by_fields": ["authorId"]}],
+        "SERVICE_FIND_ALL": [
+            {"by_fields": ["authorId"], "searchable_fields": true, "sort": true}
+        ],
+        "SERVICE_FIND_ALL_IN": [{"in_field": "authorId", "sort": true}],
         "SERVICE_PAGINATION": [{
             "by_fields": ["authorId"],
             "is_not_nulls": ["publishedAt"],

@@ -28,3 +28,21 @@ jobs:
         run: diff -r fixtures/repository/expected/library fixtures/repository/target/generated-sources/jomon
       - name: Check for drift
         run: mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true
+      - name: Reject missing, changed, and unexpected output
+        run: |
+          output=fixtures/repository/target/generated-sources/jomon/example/library/repository
+          mv "$output/AuthorRepository.java" "$RUNNER_TEMP/AuthorRepository.java"
+          cp "$output/ZineRepository.java" "$output/PublisherRepository.java"
+          cp "$output/ZineRepository.java" "$output/UnexpectedRepository.java"
+          log="$RUNNER_TEMP/jomon-check.log"
+          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true >"$log" 2>&1; then
+            echo "Check mode accepted modified output" >&2
+            exit 1
+          fi
+          cat "$log"
+          grep -F 'missing: example/library/repository/AuthorRepository.java' "$log"
+          grep -F 'changed: example/library/repository/PublisherRepository.java' "$log"
+          grep -F 'unexpected: example/library/repository/UnexpectedRepository.java' "$log"
+          test ! -e "$output/AuthorRepository.java"
+          cmp "$output/ZineRepository.java" "$output/PublisherRepository.java"
+          test -f "$output/UnexpectedRepository.java"

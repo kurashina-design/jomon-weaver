@@ -4,8 +4,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RepositoryRendererTest {
     private static final Path FIXTURE = Path.of("fixtures/repository");
@@ -45,6 +48,25 @@ class RepositoryRendererTest {
     void inheritsIdAndQueryFieldAcrossTwoSuperclasses() throws IOException {
         assertEquals(expected("CollectionShelf"), RepositoryGenerator.generate(input("CollectionShelf")));
         assertEquals(java.util.Optional.empty(), RepositoryGenerator.plan(input("AbstractRecord")));
+    }
+
+    @Test
+    void reportsTheSourceLineOfInvalidMetadata(@TempDir Path directory) throws IOException {
+        Path source = directory.resolve("Archive.java");
+        Files.writeString(source, """
+                package example.library.domain;
+                import jakarta.persistence.Id;
+                class Archive {
+                    @Id private Long id;
+                    /* [REPOSITORY]
+                {
+                    "SERVICE_FIND_BY": bad
+                }
+                    [/REPOSITORY] */
+                }
+                """);
+        var error = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.generate(source));
+        assertTrue(error.getMessage().startsWith(source + ":7: "), error::getMessage);
     }
 
     private String expected(String entity) throws IOException {

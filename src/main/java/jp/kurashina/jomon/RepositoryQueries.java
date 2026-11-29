@@ -1,5 +1,6 @@
 package jp.kurashina.jomon;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,7 +55,16 @@ final class RepositoryQueries {
             }
             return List.of();
         }
-        JsonNode metadata = JSON.readTree(matcher.group(1));
+        JsonNode metadata;
+        try {
+            metadata = JSON.readTree(matcher.group(1));
+        } catch (JsonProcessingException error) {
+            int line = source.substring(0, matcher.start(1)).split("\\R", -1).length;
+            if (error.getLocation() != null) {
+                line += Math.max(0, error.getLocation().getLineNr() - 1);
+            }
+            throw new IllegalArgumentException(path + ":" + line + ": " + error.getOriginalMessage(), error);
+        }
         if (matcher.find() || metadata == null || !metadata.isObject()) {
             throw new IllegalArgumentException("Expected one repository metadata object: " + path);
         }

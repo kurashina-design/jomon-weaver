@@ -33,6 +33,9 @@ final class RepositoryQueries {
             "SERVICE_PAGINATION", "SEARCHABLE_FIELDS", "PLURALITY", "FIND_ALL", "SERVICE_FIND_ALL", "FIND_ALL_IN",
             "SERVICE_FIND_ALL_IN", "FIND_BY", "PAGINATION", "SERVICE_PAGINATION_COMBINATIONS",
             "SEARCHABLE_FIELDS_OPTIONS");
+    // These keys govern other v2 generators and cannot change Repository output.
+    private static final Set<String> NON_REPOSITORY_KEYS = Set.of("BASIC_SAVE", "BASIC_SAVE_ALL", "BASIC_FIND_ALL",
+            "FIND_WITH_DEPENDENCIES_BY_ID_RAW", "RESPONSE", "SHARED_SERVICE");
     private static final List<PredicateGroup> PREDICATES = List.of(
             new PredicateGroup("by_fields", "", true),
             new PredicateGroup("by_not_fields", "Not", true),
@@ -106,7 +109,7 @@ final class RepositoryQueries {
             throw new IllegalArgumentException("Expected one repository metadata object: " + path);
         }
         metadata.fieldNames().forEachRemaining(key -> {
-            if (!METADATA_KEYS.contains(key)) {
+            if (!METADATA_KEYS.contains(key) && !NON_REPOSITORY_KEYS.contains(key)) {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
         });

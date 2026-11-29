@@ -15,8 +15,12 @@ class RepositoryRendererTest {
 
     @Test
     void matchesPlainRepository() throws IOException {
-        assertEquals(expected("Author"),
-                RepositoryGenerator.generate(input("Author")));
+        assertEquals(expected("Loan"), RepositoryGenerator.generate(input("Loan")));
+    }
+
+    @Test
+    void matchesNestedCollectionPathsAndPerQueryGraphSelection() throws IOException {
+        assertEquals(expected("Author"), RepositoryGenerator.generate(input("Author")));
     }
 
     @Test

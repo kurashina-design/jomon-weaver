@@ -19,4 +19,9 @@ public interface AuthorRepository extends JpaRepository<Author, Long> {
     @Query("SELECT a FROM Author a WHERE a.name = :name")
     Author findWithBooksByName(String name);
 
+    /* {'by_fields': ['penName'], 'entity_graphs': True, 'entity_graph_collection': {'entity_graph_schemas': [{'class_name': 'List<Book>', 'camel_name': 'books', 'pascal_name': 'Books', 'label': 'Books', 'collection_class_name': 'List', 'collection_singular_class_name': 'Book', 'annotations': ['@OneToMany'], 'plural_camel_name': 'books', 'plural_pascal_name': 'Books', 'singular_camel_name': 'book', 'singular_pascal_name': 'Book', 'nested': ['books.author']}], 'screaming_dependencies': ['BOOKS'], 'dependencies_screaming_combinations': ['BOOKS'], 'entity_graph_annotations': ['@EntityGraph(attributePaths = { "books.author" }, type = EntityGraph.EntityGraphType.FETCH)'], 'with_dependencies': ['WithBooks'], 'instructions': ['books.author']}} */
+    @EntityGraph(attributePaths = { "books.author" }, type = EntityGraph.EntityGraphType.FETCH)
+    @Query("SELECT a FROM Author a WHERE a.penName = :penName")
+    Author findWithBooksByPenName(String penName);
+
 }

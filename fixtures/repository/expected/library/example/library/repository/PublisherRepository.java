@@ -23,6 +23,10 @@ public interface PublisherRepository extends JpaRepository<Publisher, Long> {
     /* {'v2_extension': 'SERVICE_FIND_ONE_BY', 'by_not_fields': ['country'], 'is_not_nulls': ['retiredAt']} */
     Publisher findByCountryNotAndRetiredAtIsNotNull(String country);
 
+    /* {'by_fields': ['imprint'], 'entity_graph_collection': None} */
+    @Query("SELECT a FROM Publisher a WHERE a.imprint = :imprint")
+    Publisher findByImprint(String imprint);
+
     /* {'by_fields': ['name'], 'entity_graphs': False, 'entity_graph_collection': None} */
     @Query("SELECT a FROM Publisher a WHERE a.name = :name")
     Publisher findByName(String name);

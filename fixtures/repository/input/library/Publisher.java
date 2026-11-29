@@ -8,6 +8,7 @@ public class Publisher {
     @Id
     private Long id;
     /* [REPOSITORY] {
+        "FIND_BY": [{"by_fields": ["imprint"]}],
         "SERVICE_FIND_BY": [
             {"by_fields": ["name", "country"]},
             {"by_fields": ["name"]},
@@ -23,4 +24,5 @@ public class Publisher {
     private String name;
     private String country;
     private String retiredAt;
+    private String imprint;
 }

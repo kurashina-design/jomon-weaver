@@ -29,6 +29,22 @@ class RepositoryRendererTest {
     }
 
     @Test
+    void validatesExtendedFieldReferencesOnlyWhenEnabled(@TempDir Path directory) throws IOException {
+        Path source = directory.resolve("Archive.java");
+        Files.writeString(source, """
+                package example.library.domain;
+                class Archive {
+                    @jakarta.persistence.Id private Long id;
+                    /* [REPOSITORY] {"COUNT_BY": [{"by_fields": ["missing"]}]} [/REPOSITORY] */
+                }
+                """);
+        var ordinary = RepositoryGenerator.plan(source).orElseThrow();
+        assertTrue(ordinary.warnings().getFirst().contains("COUNT_BY requires"));
+        var error = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source, true));
+        assertTrue(error.getMessage().contains("missing"), error::getMessage);
+    }
+
+    @Test
     void matchesNestedCollectionPathsAndPerQueryGraphSelection() throws IOException {
         assertEquals(expected("Author"), RepositoryGenerator.generate(input("Author")));
     }

@@ -476,9 +476,8 @@ final class RepositoryQueries {
             var comment = new StringBuilder("'v2_extension': '").append(metadataKey).append("'");
             var orderTerms = new ArrayList<String>();
             String numberField = instruction.path("number_field").asText();
-            if (max && !Set.of("byte", "short", "int", "long", "float", "double", "Byte", "Short", "Integer",
-                    "Long", "Float", "Double", "BigInteger", "BigDecimal").contains(types.getOrDefault(numberField, ""))) {
-                throw new IllegalArgumentException("MAX needs a numeric number_field: " + path);
+            if (max && (!instruction.path("number_field").isTextual() || !types.containsKey(numberField))) {
+                throw new IllegalArgumentException("MAX needs a declared number_field: " + path);
             }
             instruction.fields().forEachRemaining(entry -> {
                 String key = entry.getKey();

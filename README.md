@@ -10,6 +10,8 @@ Use `SEARCHABLE_FIELDS_OPTIONS.exclusion` to omit fields from default searches. 
 
 The plugin warns about v2 compatibility instructions that have no effect on Repository generation, including `FETCH_PAGE` and `SERVICE_FIND_BY.is_nulls`.
 
+Pass `-Djomon.extendedQueries=true` to generate `EXISTS_BY`, `COUNT_BY`, `DELETE_BY`, `FIND_ONE_BY`, `FIND_FIRST_BY`, and `MAX`. Use the same setting for generation and drift checks.
+
 ## Try the synthetic fixture
 
 Use JDK 21 and Maven 3.9.9. From the repository root:

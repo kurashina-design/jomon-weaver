@@ -46,3 +46,9 @@ jobs:
           test ! -e "$output/AuthorRepository.java"
           cmp "$output/ZineRepository.java" "$output/PublisherRepository.java"
           test -f "$output/UnexpectedRepository.java"
+      - name: Generate and compile with extended queries
+        run: |
+          mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.extendedQueries=true
+          cmp fixtures/repository/expected-extended/LoanRepository.java \
+            fixtures/repository/target/generated-sources/jomon/example/library/repository/LoanRepository.java
+          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.extendedQueries=true -Djomon.check=true

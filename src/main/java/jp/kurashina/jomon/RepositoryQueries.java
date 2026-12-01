@@ -29,6 +29,8 @@ final class RepositoryQueries {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
     private static final String FIND_ONE = "SERVICE_FIND_ONE_BY";
+    private static final Set<String> EXTENSIONS = Set.of("EXISTS_BY", "COUNT_BY", "DELETE_BY", "FIND_ONE_BY",
+            "FIND_FIRST_BY", "MAX");
     private static final Set<String> METADATA_KEYS = Set.of("SERVICE_FIND_BY", FIND_ONE, "ENTITY_GRAPH_FIELDS",
             "SERVICE_PAGINATION", "SEARCHABLE_FIELDS", "PLURALITY", "FIND_ALL", "SERVICE_FIND_ALL", "FIND_ALL_IN",
             "SERVICE_FIND_ALL_IN", "FIND_BY", "PAGINATION", "SERVICE_PAGINATION_COMBINATIONS",
@@ -89,7 +91,7 @@ final class RepositoryQueries {
     }
 
     static Queries parse(Path path, String entity, String id, Map<String, String> fieldTypes,
-                         Map<String, String> relations) throws IOException {
+                         Map<String, String> relations, boolean extendedQueries) throws IOException {
         String source = Files.readString(path);
         var matcher = METADATA.matcher(source);
         if (!matcher.find()) {
@@ -115,6 +117,10 @@ final class RepositoryQueries {
         metadata.fieldNames().forEachRemaining(key -> {
             if (key.equals("FETCH_PAGE")) {
                 warnings.add(path + ": FETCH_PAGE is ignored; use SERVICE_PAGINATION to generate page queries.");
+            } else if (EXTENSIONS.contains(key)) {
+                if (!extendedQueries) {
+                    warnings.add(path + ": " + key + " requires -Djomon.extendedQueries=true.");
+                }
             } else if (!METADATA_KEYS.contains(key) && !NON_REPOSITORY_KEYS.contains(key)) {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
@@ -136,7 +142,7 @@ final class RepositoryQueries {
         var methods = new TreeMap<String, String>();
         addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, false, warnings);
         addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, true, warnings);
-        addFindOne(methods, metadata.path(FIND_ONE), entity, fieldTypes, path);
+        addDerived(methods, metadata.path(FIND_ONE), FIND_ONE, "findBy", entity, true, fieldTypes, path);
         var result = new ArrayList<>(methods.values());
         var lists = new OrderedMethods();
         addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, false);
@@ -149,6 +155,22 @@ final class RepositoryQueries {
         var pages = RepositoryPagination.render(metadata, entity, id, fieldTypes, graphs, path, membership);
         result.addAll(membership.rendered());
         result.addAll(pages);
+        if (extendedQueries) {
+            var extensions = new TreeMap<String, String>();
+            addDerived(extensions, metadata.path("EXISTS_BY"), "EXISTS_BY", "existsBy", "boolean", false, fieldTypes, path);
+            addDerived(extensions, metadata.path("COUNT_BY"), "COUNT_BY", "countBy", "long", false, fieldTypes, path);
+            addDerived(extensions, metadata.path("DELETE_BY"), "DELETE_BY", "deleteBy", "long", false, fieldTypes, path);
+            addDerived(extensions, metadata.path("FIND_ONE_BY"), "FIND_ONE_BY", "findBy", entity, true, fieldTypes, path);
+            addDerived(extensions, metadata.path("FIND_FIRST_BY"), "FIND_FIRST_BY", "findFirstBy", entity, true,
+                    fieldTypes, path);
+            addDerived(extensions, metadata.path("MAX"), "MAX", "findMax", entity, false, fieldTypes, path);
+            extensions.values().forEach(value -> {
+                String body = value.substring(value.indexOf('\n'));
+                if (result.stream().noneMatch(existing -> existing.substring(existing.indexOf('\n')).equals(body))) {
+                    result.add(value);
+                }
+            });
+        }
         return new Queries(List.copyOf(result), List.copyOf(warnings));
     }
 
@@ -411,20 +433,24 @@ final class RepositoryQueries {
         return stringFields(value, types, path);
     }
 
-    private static void addFindOne(Map<String, String> methods, JsonNode instructions, String entity,
+    private static void addDerived(Map<String, String> methods, JsonNode instructions, String metadataKey,
+                                   String prefix, String returnType, boolean supportsOptional,
                                    Map<String, String> types, Path path) {
         if (instructions.isMissingNode()) {
             return;
         }
         if (!instructions.isArray()) {
-            throw new IllegalArgumentException(FIND_ONE + " must be an array: " + path);
+            throw new IllegalArgumentException(metadataKey + " must be an array: " + path);
         }
         for (JsonNode instruction : instructions) {
             if (!instruction.isObject()) {
-                throw new IllegalArgumentException("Expected an object in " + FIND_ONE + ": " + path);
+                throw new IllegalArgumentException("Expected an object in " + metadataKey + ": " + path);
             }
             var suffixes = new ArrayList<String>();
             var arguments = new ArrayList<String>();
+            var where = new ArrayList<String>();
+            boolean first = metadataKey.equals("FIND_FIRST_BY");
+            boolean max = metadataKey.equals("MAX");
             for (PredicateGroup predicate : PREDICATES) {
                 if (!instruction.has(predicate.key())) {
                     continue;
@@ -434,27 +460,66 @@ final class RepositoryQueries {
                     if (predicate.argument()) {
                         arguments.add(types.get(field) + " " + field);
                     }
+                    if (max) {
+                        where.add("a." + field + switch (predicate.key()) {
+                            case "by_fields" -> " = :" + field;
+                            case "by_not_fields" -> " <> :" + field;
+                            case "is_nulls" -> " IS NULL";
+                            default -> " IS NOT NULL";
+                        });
+                    }
                 }
             }
-            if (suffixes.isEmpty()) {
-                throw new IllegalArgumentException(FIND_ONE + " needs at least one predicate: " + path);
+            if (suffixes.isEmpty() && !first && !max) {
+                throw new IllegalArgumentException(metadataKey + " needs at least one predicate: " + path);
             }
-            var comment = new StringBuilder("'v2_extension': '").append(FIND_ONE).append("'");
+            var comment = new StringBuilder("'v2_extension': '").append(metadataKey).append("'");
+            var orderTerms = new ArrayList<String>();
+            String numberField = instruction.path("number_field").asText();
+            if (max && !Set.of("byte", "short", "int", "long", "float", "double", "Byte", "Short", "Integer",
+                    "Long", "Float", "Double", "BigInteger", "BigDecimal").contains(types.getOrDefault(numberField, ""))) {
+                throw new IllegalArgumentException("MAX needs a numeric number_field: " + path);
+            }
             instruction.fields().forEachRemaining(entry -> {
                 String key = entry.getKey();
                 JsonNode value = entry.getValue();
-                if (key.equals("optional") && value.isBoolean()) {
+                if (supportsOptional && key.equals("optional") && value.isBoolean()) {
                     comment.append(", 'optional': ").append(pythonBoolean(value.booleanValue()));
+                } else if (max && key.equals("number_field")) {
+                    comment.append(", 'number_field': '").append(numberField).append("'");
+                } else if (first && key.equals("order_by") && value.isArray()) {
+                    var orderComments = new ArrayList<String>();
+                    for (var order : value) {
+                        String field = order.path("field").asText();
+                        String direction = order.path("direction").asText();
+                        if (!order.isObject() || order.size() != 2 || !types.containsKey(field)
+                                || !Set.of("asc", "desc").contains(direction)) {
+                            throw new IllegalArgumentException("Invalid FIND_FIRST_BY order term: " + path);
+                        }
+                        orderTerms.add(upperFirst(field) + upperFirst(direction));
+                        orderComments.add(order.fieldNames().next().equals("field")
+                                ? "{'field': '" + field + "', 'direction': '" + direction + "'}"
+                                : "{'direction': '" + direction + "', 'field': '" + field + "'}");
+                    }
+                    comment.append(", 'order_by': [").append(String.join(", ", orderComments)).append("]");
                 } else if (PREDICATES.stream().anyMatch(predicate -> predicate.key().equals(key))) {
                     comment.append(", '").append(key).append("': ").append(pythonList(readFields(value, types, path)));
                 } else {
-                    throw new UnsupportedOperationException("Unsupported " + FIND_ONE + " option " + key + ": " + path);
+                    throw new UnsupportedOperationException("Unsupported " + metadataKey + " option " + key + ": " + path);
                 }
             });
-            String resultType = instruction.path("optional").booleanValue() ? "Optional<" + entity + ">" : entity;
-            String signature = resultType + " findBy" + String.join("And", suffixes)
-                    + "(" + String.join(", ", arguments) + ");";
-            methods.putIfAbsent(signature, method(comment.toString(), null, null, signature));
+            if (first && orderTerms.isEmpty()) {
+                throw new IllegalArgumentException("FIND_FIRST_BY needs a nonempty order_by: " + path);
+            }
+            String resultType = max ? types.get(numberField)
+                    : instruction.path("optional").booleanValue() ? "Optional<" + returnType + ">" : returnType;
+            String filter = String.join("And", suffixes);
+            String name = max ? prefix + upperFirst(numberField) + (filter.isEmpty() ? "" : "By" + filter)
+                    : prefix + filter + (first ? "OrderBy" + String.join("", orderTerms) : "");
+            String signature = resultType + " " + name + "(" + String.join(", ", arguments) + ");";
+            String query = max ? "SELECT MAX(a." + numberField + ") FROM " + returnType + " a"
+                    + (where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where)) : null;
+            methods.putIfAbsent(signature, method(comment.toString(), null, query, signature));
         }
     }
 

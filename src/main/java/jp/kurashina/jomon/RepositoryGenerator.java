@@ -37,11 +37,15 @@ public final class RepositoryGenerator {
     }
 
     static Optional<GeneratedRepository> plan(Path entitySource) throws IOException {
+        return plan(entitySource, false);
+    }
+
+    static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries) throws IOException {
         ParsedClass parsed = parseClass(entitySource);
         if (parsed.tree().getModifiers().getFlags().contains(Modifier.ABSTRACT)) {
             return Optional.empty();
         }
-        return Optional.of(render(entitySource, parsed));
+        return Optional.of(render(entitySource, parsed, extendedQueries));
     }
 
     private static ParsedClass parseClass(Path entitySource) throws IOException {
@@ -75,7 +79,7 @@ public final class RepositoryGenerator {
         }
     }
 
-    private static GeneratedRepository render(Path path, ParsedClass parsed) throws IOException {
+    private static GeneratedRepository render(Path path, ParsedClass parsed, boolean extendedQueries) throws IOException {
         String domainPackage = parsed.packageName();
         ClassTree entity = parsed.tree();
         var fieldTypes = new LinkedHashMap<String, String>();
@@ -108,7 +112,7 @@ public final class RepositoryGenerator {
         String name = entity.getSimpleName().toString();
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
-        var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations);
+        var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations, extendedQueries);
         String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, queries.methods(),
                 parsed.imports());
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")

@@ -17,8 +17,15 @@ class RepositoryRendererTest {
     void matchesPlainRepository() throws IOException {
         var loan = RepositoryGenerator.plan(input("Loan")).orElseThrow();
         assertEquals(expected("Loan"), loan.source());
-        assertEquals(1, loan.warnings().size());
+        assertEquals(7, loan.warnings().size());
         assertTrue(loan.warnings().getFirst().contains("FETCH_PAGE is ignored"));
+    }
+
+    @Test
+    void matchesV2ExtendedQueriesWhenEnabled() throws IOException {
+        var loan = RepositoryGenerator.plan(input("Loan"), true).orElseThrow();
+        assertEquals(Files.readString(FIXTURE.resolve("expected-extended/LoanRepository.java")), loan.source());
+        assertEquals(1, loan.warnings().size());
     }
 
     @Test

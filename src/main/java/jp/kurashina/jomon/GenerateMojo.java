@@ -27,6 +27,10 @@ public final class GenerateMojo extends AbstractMojo {
     @Parameter(property = "jomon.check", defaultValue = "false")
     private boolean check;
 
+    /** Generate opt-in derived Repository queries. */
+    @Parameter(property = "jomon.extendedQueries", defaultValue = "false")
+    private boolean extendedQueries;
+
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
@@ -53,7 +57,7 @@ public final class GenerateMojo extends AbstractMojo {
         try (var entries = Files.list(input)) {
             for (Path source : entries.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".java")).sorted().toList()) {
-                var plan = RepositoryGenerator.plan(source);
+                var plan = RepositoryGenerator.plan(source, extendedQueries);
                 if (plan.isEmpty()) {
                     continue;
                 }

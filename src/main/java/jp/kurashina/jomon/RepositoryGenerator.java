@@ -41,11 +41,16 @@ public final class RepositoryGenerator {
     }
 
     static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries) throws IOException {
+        return plan(entitySource, extendedQueries, false);
+    }
+
+    static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries, boolean v2Compatibility)
+            throws IOException {
         ParsedClass parsed = parseClass(entitySource);
         if (parsed.tree().getModifiers().getFlags().contains(Modifier.ABSTRACT)) {
             return Optional.empty();
         }
-        return Optional.of(render(entitySource, parsed, extendedQueries));
+        return Optional.of(render(entitySource, parsed, extendedQueries, v2Compatibility));
     }
 
     private static ParsedClass parseClass(Path entitySource) throws IOException {
@@ -79,7 +84,8 @@ public final class RepositoryGenerator {
         }
     }
 
-    private static GeneratedRepository render(Path path, ParsedClass parsed, boolean extendedQueries) throws IOException {
+    private static GeneratedRepository render(Path path, ParsedClass parsed, boolean extendedQueries,
+                                               boolean v2Compatibility) throws IOException {
         String domainPackage = parsed.packageName();
         ClassTree entity = parsed.tree();
         var fieldTypes = new LinkedHashMap<String, String>();
@@ -112,7 +118,7 @@ public final class RepositoryGenerator {
         String name = entity.getSimpleName().toString();
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
-        var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations, extendedQueries);
+        var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations, extendedQueries, v2Compatibility);
         String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, queries.methods(),
                 parsed.imports());
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")

@@ -90,8 +90,25 @@ final class RepositoryQueries {
     record Queries(List<String> methods, List<String> warnings) {
     }
 
+    private record Compatibility(boolean enabled, Path path, List<String> warnings) {
+        void warn(String message) {
+            warnings.add(path + ": v2 compatibility: " + message);
+        }
+
+        void acceptOrdered(Map<String, String> options, Set<String> allowed, String key) {
+            if (enabled && options.containsKey("ordered")) {
+                if (!Set.of("True", "False").contains(options.get("ordered"))) {
+                    throw new IllegalArgumentException(key + ".ordered must be a boolean: " + path);
+                }
+                allowed.add("ordered");
+                warn(key + ".ordered is ignored; it does not control result order.");
+            }
+        }
+    }
+
     static Queries parse(Path path, String entity, String id, Map<String, String> fieldTypes,
-                         Map<String, String> relations, boolean extendedQueries) throws IOException {
+                         Map<String, String> relations, boolean extendedQueries, boolean v2Compatibility)
+            throws IOException {
         String source = Files.readString(path);
         var matcher = METADATA.matcher(source);
         if (!matcher.find()) {
@@ -101,8 +118,19 @@ final class RepositoryQueries {
             return new Queries(List.of(), List.of());
         }
         JsonNode metadata;
+        var warnings = new ArrayList<String>();
+        var compatibility = new Compatibility(v2Compatibility, path, warnings);
         try {
-            metadata = JSON.readTree(matcher.group(1));
+            try {
+                metadata = JSON.readTree(matcher.group(1));
+            } catch (JsonProcessingException error) {
+                if (!v2Compatibility || !error.getOriginalMessage().startsWith("Duplicate field ")) {
+                    throw error;
+                }
+                metadata = JSON.reader().without(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                        .readTree(matcher.group(1));
+                compatibility.warn("duplicate JSON keys use the last value (" + error.getOriginalMessage() + ").");
+            }
         } catch (JsonProcessingException error) {
             int line = source.substring(0, matcher.start(1)).split("\\R", -1).length;
             if (error.getLocation() != null) {
@@ -113,7 +141,6 @@ final class RepositoryQueries {
         if (matcher.find() || metadata == null || !metadata.isObject()) {
             throw new IllegalArgumentException("Expected one repository metadata object: " + path);
         }
-        var warnings = new ArrayList<String>();
         metadata.fieldNames().forEachRemaining(key -> {
             if (key.equals("FETCH_PAGE")) {
                 warnings.add(path + ": FETCH_PAGE is ignored; use SERVICE_PAGINATION to generate page queries.");
@@ -125,14 +152,15 @@ final class RepositoryQueries {
                 throw new UnsupportedOperationException("Unsupported repository metadata " + key + ": " + path);
             }
         });
-        List<Graph> graphs = RepositoryGraphs.parse(metadata.path("ENTITY_GRAPH_FIELDS"), metadata.path("PLURALITY"),
+        var plurality = metadata.path("PLURALITY");
+        List<Graph> graphs = RepositoryGraphs.parse(metadata.path("ENTITY_GRAPH_FIELDS"), plurality,
                 fieldTypes, relations, path);
         GraphSelection selectGraphs = setting -> {
             if (setting.isMissingNode() || (setting.isBoolean() && setting.booleanValue())) {
                 return graphs;
             }
             if (setting.isArray()) {
-                return RepositoryGraphs.parse(setting, metadata.path("PLURALITY"), fieldTypes, relations, path);
+                return RepositoryGraphs.parse(setting, plurality, fieldTypes, relations, path);
             }
             if (setting.isBoolean()) {
                 return List.of();
@@ -145,13 +173,13 @@ final class RepositoryQueries {
         addDerived(methods, metadata.path(FIND_ONE), FIND_ONE, "findBy", entity, true, fieldTypes, path);
         var result = new ArrayList<>(methods.values());
         var lists = new OrderedMethods();
-        addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, false);
-        addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, true);
+        addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, false, compatibility);
+        addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, true, compatibility);
         result.addAll(lists.rendered());
 
         var membership = new OrderedMethods();
-        addFindAllIn(membership, metadata, entity, fieldTypes, selectGraphs, graphs, path, false);
-        addFindAllIn(membership, metadata, entity, fieldTypes, selectGraphs, graphs, path, true);
+        addFindAllIn(membership, metadata, entity, fieldTypes, selectGraphs, graphs, path, false, compatibility);
+        addFindAllIn(membership, metadata, entity, fieldTypes, selectGraphs, graphs, path, true, compatibility);
         var pages = RepositoryPagination.render(metadata, entity, id, fieldTypes, graphs, path, membership);
         result.addAll(membership.rendered());
         result.addAll(pages);
@@ -216,7 +244,8 @@ final class RepositoryQueries {
     }
 
     private static void addFindAll(OrderedMethods methods, JsonNode metadata, String entity,
-                                   Map<String, String> types, GraphSelection selectGraphs, Path path, boolean service) {
+                                   Map<String, String> types, GraphSelection selectGraphs, Path path, boolean service,
+                                   Compatibility compatibility) {
         String key = service ? "SERVICE_FIND_ALL" : "FIND_ALL";
         for (JsonNode instruction : instructions(metadata, key, path)) {
             var options = readOptions(instruction, path);
@@ -226,7 +255,12 @@ final class RepositoryQueries {
             var excluded = new HashSet<String>();
             boolean usesServiceFilters = false;
             for (var filter : LIST_FILTERS) {
-                var fields = optionalFields(instruction, filter.key(), types, path);
+                var fields = instruction.has(filter.key())
+                        ? readFields(instruction.get(filter.key()), types, path, compatibility.enabled()
+                                ? nameOfField -> compatibility.warn(key + "." + filter.key() + " drops missing field "
+                                        + nameOfField + "; results may include more rows.")
+                                : null)
+                        : List.<String>of();
                 if (fields.isEmpty()) {
                     continue;
                 }
@@ -246,7 +280,9 @@ final class RepositoryQueries {
                 }
                 usesServiceFilters |= !filter.key().equals("by_not_fields") && !filter.key().equals("by_or_fields");
             }
-            validateOptions(options, Set.of("searchable_fields", "sort", "entity_graphs"),
+            var allowed = new HashSet<>(Set.of("searchable_fields", "sort", "entity_graphs"));
+            compatibility.acceptOrdered(options, allowed, key);
+            validateOptions(options, allowed,
                     LIST_FILTERS.stream().map(ListFilter::key).toList(), path);
             var search = searchFields(instruction, metadata, types, path).stream()
                     .filter(field -> !excluded.contains(field)).toList();
@@ -286,12 +322,13 @@ final class RepositoryQueries {
 
     private static void addFindAllIn(OrderedMethods methods, JsonNode metadata, String entity,
                                      Map<String, String> types, GraphSelection selectGraphs, List<Graph> defaultGraphs,
-                                     Path path, boolean service) {
+                                     Path path, boolean service, Compatibility compatibility) {
         String key = service ? "SERVICE_FIND_ALL_IN" : "FIND_ALL_IN";
         for (JsonNode instruction : instructions(metadata, key, path)) {
             var options = readOptions(instruction, path);
-            validateOptions(options, Set.of("in_field", "not_in_field", "searchable_fields", "sort", "entity_graphs"),
-                    List.of(), path);
+            var allowed = new HashSet<>(Set.of("in_field", "not_in_field", "searchable_fields", "sort", "entity_graphs"));
+            compatibility.acceptOrdered(options, allowed, key);
+            validateOptions(options, allowed, List.of(), path);
             boolean notIn = instruction.has("not_in_field");
             String fieldKey = notIn ? "not_in_field" : "in_field";
             String field = instruction.path(fieldKey).asText();
@@ -523,18 +560,28 @@ final class RepositoryQueries {
     }
 
     static List<String> readFields(JsonNode fields, Map<String, String> fieldTypes, Path path) {
+        return readFields(fields, fieldTypes, path, null);
+    }
+
+    private static List<String> readFields(JsonNode fields, Map<String, String> fieldTypes, Path path,
+                                           java.util.function.Consumer<String> missingField) {
         if (!fields.isArray()) {
             throw new UnsupportedOperationException("Expected an explicit array of field names: " + path);
         }
         var names = new LinkedHashSet<String>();
         for (JsonNode field : fields) {
             String name = field.asText();
-            if (!field.isTextual() || !IDENTIFIER.matcher(name).matches() || !fieldTypes.containsKey(name)
-                    || !names.add(name)) {
+            if (!field.isTextual() || !IDENTIFIER.matcher(name).matches() || !names.add(name)) {
                 throw new IllegalArgumentException("Invalid repository field " + field + ": " + path);
             }
+            if (!fieldTypes.containsKey(name)) {
+                if (missingField == null) {
+                    throw new IllegalArgumentException("Invalid repository field " + field + ": " + path);
+                }
+                missingField.accept(name);
+            }
         }
-        return List.copyOf(names);
+        return names.stream().filter(fieldTypes::containsKey).toList();
     }
 
     static List<String> optionalFields(JsonNode object, String key, Map<String, String> types, Path path) {

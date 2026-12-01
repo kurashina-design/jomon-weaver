@@ -29,6 +29,33 @@ class RepositoryRendererTest {
     }
 
     @Test
+    void legacyMetadataRequiresExplicitCompatibility(@TempDir Path directory) throws IOException {
+        Path source = directory.resolve("Archive.java");
+        String template = """
+                package example.library.domain;
+                class Archive {
+                    @jakarta.persistence.Id private Long id;
+                    private String name;
+                    /* [REPOSITORY] {%s} [/REPOSITORY] */
+                }
+                """;
+        String duplicate = "\"FIND_BY\": [], \"FIND_BY\": [{\"by_fields\":[\"name\"]}]";
+        String missing = "\"SERVICE_FIND_ALL\": [{\"by_fields\":[\"name\",\"missing\"]}]";
+        String ordered = "\"FIND_ALL_IN\": [{\"in_field\":\"id\",\"ordered\":true}]";
+        for (String option : java.util.List.of(duplicate, missing, ordered)) {
+            Files.writeString(source, template.formatted(option));
+            assertThrows(RuntimeException.class, () -> RepositoryGenerator.plan(source));
+        }
+        Files.writeString(source, template.formatted(String.join(",", duplicate, missing, ordered)));
+        var compatibility = RepositoryGenerator.plan(source, false, true).orElseThrow();
+        assertEquals(3, compatibility.warnings().size());
+        assertTrue(compatibility.source().contains("Archive findByName(String name);"));
+        assertTrue(compatibility.source().contains("List<Archive> findAllByName(String name);"));
+        assertTrue(compatibility.source().contains("findAllByIdIn(Collection<Long> ids);"));
+        assertTrue(compatibility.warnings().stream().anyMatch(warning -> warning.contains("more rows")));
+    }
+
+    @Test
     void validatesExtendedFieldReferencesOnlyWhenEnabled(@TempDir Path directory) throws IOException {
         Path source = directory.resolve("Archive.java");
         Files.writeString(source, """

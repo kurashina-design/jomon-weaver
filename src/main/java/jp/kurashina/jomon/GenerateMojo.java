@@ -31,6 +31,10 @@ public final class GenerateMojo extends AbstractMojo {
     @Parameter(property = "jomon.extendedQueries", defaultValue = "false")
     private boolean extendedQueries;
 
+    /** Accept selected legacy Python v2 metadata with warnings. */
+    @Parameter(property = "jomon.v2Compatibility", defaultValue = "false")
+    private boolean v2Compatibility;
+
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
@@ -57,7 +61,7 @@ public final class GenerateMojo extends AbstractMojo {
         try (var entries = Files.list(input)) {
             for (Path source : entries.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".java")).sorted().toList()) {
-                var plan = RepositoryGenerator.plan(source, extendedQueries);
+                var plan = RepositoryGenerator.plan(source, extendedQueries, v2Compatibility);
                 if (plan.isEmpty()) {
                     continue;
                 }

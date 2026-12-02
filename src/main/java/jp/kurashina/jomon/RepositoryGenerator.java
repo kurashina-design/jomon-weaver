@@ -30,7 +30,8 @@ public final class RepositoryGenerator {
                 new IllegalArgumentException("Abstract class has no Repository: " + entitySource)).source();
     }
 
-    record GeneratedRepository(Path relativePath, String source, List<String> warnings) {
+    record GeneratedRepository(Path relativePath, String source, List<String> warnings,
+                               Optional<ServiceGenerator.Output> service) {
     }
 
     private record ParsedClass(String packageName, ClassTree tree, List<String> imports) {
@@ -46,11 +47,16 @@ public final class RepositoryGenerator {
 
     static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries, boolean v2Compatibility)
             throws IOException {
+        return plan(entitySource, extendedQueries, v2Compatibility, false);
+    }
+
+    static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries, boolean v2Compatibility,
+                                              boolean services) throws IOException {
         ParsedClass parsed = parseClass(entitySource);
         if (parsed.tree().getModifiers().getFlags().contains(Modifier.ABSTRACT)) {
             return Optional.empty();
         }
-        return Optional.of(render(entitySource, parsed, extendedQueries, v2Compatibility));
+        return Optional.of(render(entitySource, parsed, extendedQueries, v2Compatibility, services));
     }
 
     private static ParsedClass parseClass(Path entitySource) throws IOException {
@@ -85,7 +91,7 @@ public final class RepositoryGenerator {
     }
 
     private static GeneratedRepository render(Path path, ParsedClass parsed, boolean extendedQueries,
-                                               boolean v2Compatibility) throws IOException {
+                                               boolean v2Compatibility, boolean services) throws IOException {
         String domainPackage = parsed.packageName();
         ClassTree entity = parsed.tree();
         var fieldTypes = new LinkedHashMap<String, String>();
@@ -123,7 +129,9 @@ public final class RepositoryGenerator {
                 parsed.imports());
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")
                 .resolve(name + "Repository.java");
-        return new GeneratedRepository(relativePath, source, queries.warnings());
+        var service = services ? Optional.of(ServiceGenerator.generate(path, domainPackage, name, idName,
+                fieldTypes, relations, parsed.imports(), queries.metadata())) : Optional.<ServiceGenerator.Output>empty();
+        return new GeneratedRepository(relativePath, source, queries.warnings(), service);
     }
 
     private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity) throws IOException {

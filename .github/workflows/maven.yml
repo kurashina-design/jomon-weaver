@@ -52,3 +52,26 @@ jobs:
           cmp fixtures/repository/expected-extended/LoanRepository.java \
             fixtures/repository/target/generated-sources/jomon/example/library/repository/LoanRepository.java
           mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.extendedQueries=true -Djomon.check=true
+      - name: Generate and compile Service interfaces
+        run: |
+          mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.services=true
+          diff -r fixtures/repository/expected-service/library/example/library/service \
+            fixtures/repository/target/generated-sources/jomon/example/library/service
+          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.check=true
+      - name: Reject missing, changed, and unexpected Service output
+        run: |
+          output=fixtures/repository/target/generated-sources/jomon/example/library/service
+          mv "$output/AuthorService.java" "$RUNNER_TEMP/AuthorService.java"
+          cp "$output/ZineService.java" "$output/PublisherService.java"
+          cp "$output/ZineService.java" "$output/UnexpectedService.java"
+          log="$RUNNER_TEMP/jomon-service-check.log"
+          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.check=true >"$log" 2>&1; then
+            echo "Check mode accepted modified Service output" >&2
+            exit 1
+          fi
+          grep -F 'missing: example/library/service/AuthorService.java' "$log"
+          grep -F 'changed: example/library/service/PublisherService.java' "$log"
+          grep -F 'unexpected: example/library/service/UnexpectedService.java' "$log"
+          test ! -e "$output/AuthorService.java"
+          cmp "$output/ZineService.java" "$output/PublisherService.java"
+          test -f "$output/UnexpectedService.java"

@@ -35,6 +35,10 @@ public final class GenerateMojo extends AbstractMojo {
     @Parameter(property = "jomon.v2Compatibility", defaultValue = "false")
     private boolean v2Compatibility;
 
+    /** Also generate Service interfaces. */
+    @Parameter(property = "jomon.services", defaultValue = "false")
+    private boolean services;
+
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
@@ -61,7 +65,7 @@ public final class GenerateMojo extends AbstractMojo {
         try (var entries = Files.list(input)) {
             for (Path source : entries.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".java")).sorted().toList()) {
-                var plan = RepositoryGenerator.plan(source, extendedQueries, v2Compatibility);
+                var plan = RepositoryGenerator.plan(source, extendedQueries, v2Compatibility, services);
                 if (plan.isEmpty()) {
                     continue;
                 }
@@ -70,6 +74,12 @@ public final class GenerateMojo extends AbstractMojo {
                 Path destination = output.resolve(repository.relativePath());
                 if (planned.putIfAbsent(destination, repository.source()) != null) {
                     throw new IllegalArgumentException("Duplicate repository output: " + destination);
+                }
+                if (repository.service().isPresent()) {
+                    var service = repository.service().orElseThrow();
+                    if (planned.putIfAbsent(output.resolve(service.relativePath()), service.source()) != null) {
+                        throw new IllegalArgumentException("Duplicate service output: " + service.relativePath());
+                    }
                 }
             }
         }
@@ -89,7 +99,7 @@ public final class GenerateMojo extends AbstractMojo {
             }
         }
         project.addCompileSourceRoot(output.toString());
-        getLog().info("Generated " + planned.size() + " Repository files in " + output);
+        getLog().info("Generated " + planned.size() + " Java files in " + output);
     }
 
     private static void validateOutputPaths(Path output, Iterable<Path> destinations) throws IOException {
@@ -125,14 +135,14 @@ public final class GenerateMojo extends AbstractMojo {
         }
         if (Files.isDirectory(output)) {
             try (var paths = Files.walk(output)) {
-                paths.filter(path -> path.getFileName().toString().endsWith("Repository.java"))
+                paths.filter(path -> path.getFileName().toString().endsWith(".java"))
                         .filter(path -> !planned.containsKey(path)).sorted()
                         .forEach(path -> differences.add("unexpected: " + output.relativize(path)));
             }
         }
         if (!differences.isEmpty()) {
-            throw new IllegalArgumentException("Generated repositories differ:\n" + String.join("\n", differences));
+            throw new IllegalArgumentException("Generated Java files differ:\n" + String.join("\n", differences));
         }
-        getLog().info("Verified " + planned.size() + " Repository files in " + output);
+        getLog().info("Verified " + planned.size() + " Java files in " + output);
     }
 }

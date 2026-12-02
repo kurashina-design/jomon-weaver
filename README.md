@@ -16,6 +16,8 @@ For migration from Python v2, pass `-Djomon.v2Compatibility=true`. The plugin wa
 
 ## Try the synthetic fixture
 
+Pass `-Djomon.services=true` to generate Service interfaces alongside Repositories. Supply the Response types referenced by the generated interfaces and, for pagination, `jp.kurashina.commons.resource.Pagination`. The synthetic fixture provides compile-only stand-ins in `fixtures/repository/compile-stubs`.
+
 Use JDK 21 and Maven 3.9.9. From the repository root:
 
 ```sh

@@ -10,6 +10,7 @@ public class Author {
     @Id
     private Long id;
     /* [REPOSITORY] {
+        "FIND_WITH_DEPENDENCIES_BY_ID_RAW": true,
         "ENTITY_GRAPH_FIELDS": ["books.publisher", "books.author"],
         "PLURALITY": [{"field": "books", "plural_field": "books", "singular_field": "book"}],
         "SERVICE_FIND_BY": [{"by_fields": ["name"]}],

@@ -87,7 +87,7 @@ final class RepositoryQueries {
     private RepositoryQueries() {
     }
 
-    record Queries(List<String> methods, List<String> warnings) {
+    record Queries(List<String> methods, List<String> warnings, JsonNode metadata) {
     }
 
     private record Compatibility(boolean enabled, Path path, List<String> warnings) {
@@ -115,7 +115,7 @@ final class RepositoryQueries {
             if (source.contains("[REPOSITORY]")) {
                 throw new IllegalArgumentException("Malformed repository metadata: " + path);
             }
-            return new Queries(List.of(), List.of());
+            return new Queries(List.of(), List.of(), JSON.createObjectNode());
         }
         JsonNode metadata;
         var warnings = new ArrayList<String>();
@@ -199,7 +199,7 @@ final class RepositoryQueries {
                 }
             });
         }
-        return new Queries(List.copyOf(result), List.copyOf(warnings));
+        return new Queries(List.copyOf(result), List.copyOf(warnings), metadata);
     }
 
     private static void addFindBy(Map<String, String> methods, JsonNode metadata, String entity,
@@ -396,7 +396,7 @@ final class RepositoryQueries {
         methods.add(signature, commentText(comment), graph, query);
     }
 
-    private static String commentText(Map<String, String> options) {
+    static String commentText(Map<String, String> options) {
         return options.entrySet().stream().map(entry -> "'" + entry.getKey() + "': " + entry.getValue())
                 .collect(Collectors.joining(", "));
     }

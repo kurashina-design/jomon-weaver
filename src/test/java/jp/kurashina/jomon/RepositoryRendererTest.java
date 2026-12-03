@@ -36,12 +36,14 @@ class RepositoryRendererTest {
                 class Archive {
                     @jakarta.persistence.Id private Long id;
                     private String name;
-                    /* [REPOSITORY] {%s} [/REPOSITORY] */
+                    /* [REPOSITORY] {
+                %s
+                    } [/REPOSITORY] */
                 }
                 """;
-        String duplicate = "\"FIND_BY\": [], \"FIND_BY\": [{\"by_fields\":[\"name\"]}]";
-        String missing = "\"SERVICE_FIND_ALL\": [{\"by_fields\":[\"name\",\"missing\"]}]";
-        String ordered = "\"FIND_ALL_IN\": [{\"in_field\":\"id\",\"ordered\":true}]";
+        String duplicate = "\"FIND_BY\": [],\n\"FIND_BY\": [{\"by_fields\":[\"name\"]}]";
+        String missing = "\"SERVICE_FIND_ALL\": [{\"by_fields\":[\"name\",\n\"missing\"]}]";
+        String ordered = "\"FIND_ALL_IN\": [{\"in_field\":\"id\",\n\"ordered\":true}]";
         assertMetadataError(source, template.formatted(duplicate), "FIND_BY", "keep one key");
         assertMetadataError(source, template.formatted(missing), "SERVICE_FIND_ALL/0/by_fields/1", "declared Entity field");
         assertMetadataError(source, template.formatted(ordered), "FIND_ALL_IN/0/ordered", "remove the legacy");
@@ -50,7 +52,7 @@ class RepositoryRendererTest {
     private void assertMetadataError(Path source, String content, String key, String fix) throws IOException {
         Files.writeString(source, content);
         var error = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source));
-        assertTrue(error.getMessage().startsWith(source + ":5: "), error::getMessage);
+        assertTrue(error.getMessage().startsWith(source + ":7: "), error::getMessage);
         assertTrue(error.getMessage().contains(key), error::getMessage);
         assertTrue(error.getMessage().contains(fix), error::getMessage);
     }

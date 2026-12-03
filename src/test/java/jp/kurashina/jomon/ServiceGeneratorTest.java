@@ -17,7 +17,7 @@ class ServiceGeneratorTest {
         Set<Path> actual = new TreeSet<>();
         try (var paths = Files.list(fixture.resolve("input/library"))) {
             for (Path source : paths.filter(path -> path.toString().endsWith(".java")).toList()) {
-                var plan = RepositoryGenerator.plan(source, false, false, true);
+                var plan = RepositoryGenerator.plan(source, false, true);
                 if (plan.isEmpty()) {
                     continue;
                 }

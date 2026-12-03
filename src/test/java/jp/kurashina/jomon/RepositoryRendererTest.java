@@ -29,7 +29,7 @@ class RepositoryRendererTest {
     }
 
     @Test
-    void legacyMetadataRequiresExplicitCompatibility(@TempDir Path directory) throws IOException {
+    void legacyMetadataErrorsPointToTheSourceAndExplainTheFix(@TempDir Path directory) throws IOException {
         Path source = directory.resolve("Archive.java");
         String template = """
                 package example.library.domain;
@@ -42,17 +42,17 @@ class RepositoryRendererTest {
         String duplicate = "\"FIND_BY\": [], \"FIND_BY\": [{\"by_fields\":[\"name\"]}]";
         String missing = "\"SERVICE_FIND_ALL\": [{\"by_fields\":[\"name\",\"missing\"]}]";
         String ordered = "\"FIND_ALL_IN\": [{\"in_field\":\"id\",\"ordered\":true}]";
-        for (String option : java.util.List.of(duplicate, missing, ordered)) {
-            Files.writeString(source, template.formatted(option));
-            assertThrows(RuntimeException.class, () -> RepositoryGenerator.plan(source));
-        }
-        Files.writeString(source, template.formatted(String.join(",", duplicate, missing, ordered)));
-        var compatibility = RepositoryGenerator.plan(source, false, true).orElseThrow();
-        assertEquals(3, compatibility.warnings().size());
-        assertTrue(compatibility.source().contains("Archive findByName(String name);"));
-        assertTrue(compatibility.source().contains("List<Archive> findAllByName(String name);"));
-        assertTrue(compatibility.source().contains("findAllByIdIn(Collection<Long> ids);"));
-        assertTrue(compatibility.warnings().stream().anyMatch(warning -> warning.contains("more rows")));
+        assertMetadataError(source, template.formatted(duplicate), "FIND_BY", "keep one key");
+        assertMetadataError(source, template.formatted(missing), "SERVICE_FIND_ALL/0/by_fields/1", "declared Entity field");
+        assertMetadataError(source, template.formatted(ordered), "FIND_ALL_IN/0/ordered", "remove the legacy");
+    }
+
+    private void assertMetadataError(Path source, String content, String key, String fix) throws IOException {
+        Files.writeString(source, content);
+        var error = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source));
+        assertTrue(error.getMessage().startsWith(source + ":5: "), error::getMessage);
+        assertTrue(error.getMessage().contains(key), error::getMessage);
+        assertTrue(error.getMessage().contains(fix), error::getMessage);
     }
 
     @Test

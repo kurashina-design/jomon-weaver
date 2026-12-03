@@ -12,7 +12,7 @@ The plugin warns about v2 compatibility instructions that have no effect on Repo
 
 Pass `-Djomon.extendedQueries=true` to generate `EXISTS_BY`, `COUNT_BY`, `DELETE_BY`, `FIND_ONE_BY`, `FIND_FIRST_BY`, and `MAX`. Use the same setting for generation and drift checks.
 
-For migration from Python v2, pass `-Djomon.v2Compatibility=true`. The plugin warns when it uses the last value of duplicate JSON keys, drops a missing list-query filter field, or ignores the legacy `ordered` option. Dropping a filter may broaden results. Review the warnings and use the same setting for generation and drift checks during migration.
+Metadata rejects duplicate JSON keys, undeclared list-query filter fields, and the legacy `ordered` key. Fix the metadata before generating code.
 
 ## Try the synthetic fixture
 

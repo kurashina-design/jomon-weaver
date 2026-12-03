@@ -35,6 +35,14 @@ public final class GenerateMojo extends AbstractMojo {
     @Parameter(property = "jomon.services", defaultValue = "false")
     private boolean services;
 
+    /** Also generate Response classes. */
+    @Parameter(property = "jomon.responses", defaultValue = "false")
+    private boolean responses;
+
+    /** Also generate Service implementation classes. */
+    @Parameter(property = "jomon.serviceImpl", defaultValue = "false")
+    private boolean serviceImpl;
+
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
@@ -61,7 +69,7 @@ public final class GenerateMojo extends AbstractMojo {
         try (var entries = Files.list(input)) {
             for (Path source : entries.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".java")).sorted().toList()) {
-                var plan = RepositoryGenerator.plan(source, extendedQueries, services);
+                var plan = RepositoryGenerator.plan(source, extendedQueries, services, responses, serviceImpl);
                 if (plan.isEmpty()) {
                     continue;
                 }
@@ -75,6 +83,18 @@ public final class GenerateMojo extends AbstractMojo {
                     var service = repository.service().orElseThrow();
                     if (planned.putIfAbsent(output.resolve(service.relativePath()), service.source()) != null) {
                         throw new IllegalArgumentException("Duplicate service output: " + service.relativePath());
+                    }
+                }
+                if (repository.response().isPresent()) {
+                    var response = repository.response().orElseThrow();
+                    if (planned.putIfAbsent(output.resolve(response.relativePath()), response.source()) != null) {
+                        throw new IllegalArgumentException("Duplicate response output: " + response.relativePath());
+                    }
+                }
+                if (repository.serviceImpl().isPresent()) {
+                    var implementation = repository.serviceImpl().orElseThrow();
+                    if (planned.putIfAbsent(output.resolve(implementation.relativePath()), implementation.source()) != null) {
+                        throw new IllegalArgumentException("Duplicate Service implementation: " + implementation.relativePath());
                     }
                 }
             }

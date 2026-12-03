@@ -27,7 +27,7 @@ final class RepositoryGraphs {
         return Arrays.stream(path.split("\\.", -1)).allMatch(part -> IDENTIFIER.matcher(part).matches());
     }
 
-    record Graph(String withName, String annotation, String metadata) {
+    record Graph(String withName, String annotation, String metadata, String dependencies, String paginationDependency) {
     }
 
     private record GraphField(String field, String type, String relation, String explicitSingular, List<String> nested) {
@@ -134,7 +134,8 @@ final class RepositoryGraphs {
                 + ", 'instructions': " + pythonList(instructions) + "}";
         var variants = new ArrayList<Graph>();
         for (int index = 0; index < annotations.size(); index++) {
-            variants.add(new Graph(suffixes.get(index), annotations.get(index), metadata));
+            variants.add(new Graph(suffixes.get(index), annotations.get(index), metadata, dependencies.get(index),
+                    index < screaming.size() ? screaming.get(index) : null));
         }
         return variants;
     }

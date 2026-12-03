@@ -1,3 +1,5 @@
 # Golden output preserves the reference renderer's whitespace byte for byte.
 fixtures/repository/expected/** text eol=lf whitespace=-blank-at-eol
 fixtures/repository/expected-service/** text eol=lf whitespace=-blank-at-eol
+fixtures/repository/expected-response/** text eol=lf whitespace=-blank-at-eol
+fixtures/repository/expected-impl/** text eol=lf whitespace=-blank-at-eol

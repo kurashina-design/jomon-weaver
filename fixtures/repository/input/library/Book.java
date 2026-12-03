@@ -5,6 +5,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 
 @Entity
+@lombok.Getter
 public class Book {
     @Id
     private Long id;
@@ -13,7 +14,7 @@ public class Book {
         "SEARCHABLE_FIELDS": ["title", "genre"],
         "SERVICE_FIND_BY": [{"by_fields": ["authorId"]}],
         "SERVICE_FIND_ALL": [
-            {"by_fields": ["authorId"], "searchable_fields": true, "sort": true}
+            {"by_fields": ["authorId"], "searchable_fields": ["title", "genre"], "sort": true}
         ],
         "SERVICE_FIND_ALL_IN": [{"in_field": "authorId", "sort": true}],
         "SERVICE_PAGINATION": [{
@@ -21,7 +22,8 @@ public class Book {
             "is_not_nulls": ["publishedAt"],
             "searchable_fields": true
         }, {"by_fields": ["title"], "searchable_fields": true},
-           {"by_fields": ["genre"], "searchable_fields": true}]
+           {"by_fields": ["genre"], "searchable_fields": true}],
+        "RESPONSE": {"string_to_list": [{"field_name": "genre", "class_name": "String"}]}
     } [/REPOSITORY] */
     private String title;
     private String genre;

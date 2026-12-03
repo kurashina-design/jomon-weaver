@@ -31,7 +31,8 @@ public final class RepositoryGenerator {
     }
 
     record GeneratedRepository(Path relativePath, String source, List<String> warnings,
-                               Optional<ServiceGenerator.Output> service) {
+                               Optional<ServiceGenerator.Output> service, Optional<ResponseGenerator.Output> response,
+                               Optional<ServiceImplGenerator.Output> serviceImpl) {
     }
 
     private record ParsedClass(String packageName, ClassTree tree, List<String> imports) {
@@ -47,11 +48,21 @@ public final class RepositoryGenerator {
 
     static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries,
                                               boolean services) throws IOException {
+        return plan(entitySource, extendedQueries, services, false);
+    }
+
+    static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries,
+                                              boolean services, boolean responses) throws IOException {
+        return plan(entitySource, extendedQueries, services, responses, false);
+    }
+
+    static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries,
+                                              boolean services, boolean responses, boolean serviceImpl) throws IOException {
         ParsedClass parsed = parseClass(entitySource);
         if (parsed.tree().getModifiers().getFlags().contains(Modifier.ABSTRACT)) {
             return Optional.empty();
         }
-        return Optional.of(render(entitySource, parsed, extendedQueries, services));
+        return Optional.of(render(entitySource, parsed, extendedQueries, services, responses, serviceImpl));
     }
 
     private static ParsedClass parseClass(Path entitySource) throws IOException {
@@ -86,7 +97,7 @@ public final class RepositoryGenerator {
     }
 
     private static GeneratedRepository render(Path path, ParsedClass parsed, boolean extendedQueries,
-                                               boolean services) throws IOException {
+                                               boolean services, boolean responses, boolean serviceImpl) throws IOException {
         String domainPackage = parsed.packageName();
         ClassTree entity = parsed.tree();
         var fieldTypes = new LinkedHashMap<String, String>();
@@ -126,10 +137,30 @@ public final class RepositoryGenerator {
                 .resolve(name + "Repository.java");
         var service = services ? Optional.of(ServiceGenerator.generate(path, domainPackage, name, idName,
                 fieldTypes, relations, parsed.imports(), queries.metadata())) : Optional.<ServiceGenerator.Output>empty();
-        return new GeneratedRepository(relativePath, source, queries.warnings(), service);
+        Optional<ResponseGenerator.Output> response = Optional.empty();
+        if (responses) {
+            var orderedTypes = new LinkedHashMap<String, String>();
+            inheritedFields(path, parsed, false).forEach((fieldName, field) -> {
+                var modifiers = field.getModifiers();
+                if (!modifiers.getFlags().contains(Modifier.STATIC) && modifiers.getAnnotations().stream()
+                        .noneMatch(annotation -> annotation.getAnnotationType().toString().endsWith("Transient"))) {
+                    orderedTypes.put(fieldName, field.getType().toString());
+                }
+            });
+            response = Optional.of(ResponseGenerator.generate(path, domainPackage, name, orderedTypes, relations,
+                    queries.metadata()));
+        }
+        var implementation = serviceImpl ? Optional.of(ServiceImplGenerator.generate(path, domainPackage, name, idName,
+                fieldTypes, relations, parsed.imports(), queries.metadata())) : Optional.<ServiceImplGenerator.Output>empty();
+        return new GeneratedRepository(relativePath, source, queries.warnings(), service, response, implementation);
     }
 
     private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity) throws IOException {
+        return inheritedFields(path, entity, true);
+    }
+
+    private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity,
+                                                            boolean sortFields) throws IOException {
         var fields = new LinkedHashMap<String, VariableTree>();
         var visited = new HashSet<String>();
         for (ParsedClass current = entity; current != null; ) {
@@ -137,10 +168,12 @@ public final class RepositoryGenerator {
             if (!visited.add(type.getSimpleName().toString())) {
                 throw new IllegalArgumentException("Cyclic class hierarchy: " + path);
             }
-            type.getMembers().stream().filter(VariableTree.class::isInstance)
-                    .map(VariableTree.class::cast)
-                    .sorted(Comparator.comparing(field -> field.getName().toString()))
-                    .forEach(field -> fields.putIfAbsent(field.getName().toString(), field));
+            var members = type.getMembers().stream().filter(VariableTree.class::isInstance)
+                    .map(VariableTree.class::cast);
+            if (sortFields) {
+                members = members.sorted(Comparator.comparing(field -> field.getName().toString()));
+            }
+            members.forEach(field -> fields.putIfAbsent(field.getName().toString(), field));
             if (type.getExtendsClause() == null) {
                 break;
             }

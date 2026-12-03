@@ -30,7 +30,7 @@ final class ServiceGenerator {
             new Filter("by_not_fields", "By", "And", "Not", true),
             new Filter("is_nulls", "", "", "IsNull", false),
             new Filter("is_not_nulls", "", "", "IsNotNull", false));
-    private record Parts(String suffix, List<String> arguments) {}
+    record Parts(String suffix, List<String> arguments) {}
 
     private ServiceGenerator() {}
 
@@ -133,13 +133,13 @@ final class ServiceGenerator {
         return "{'FIND_BY': " + findBy + ", 'FIND_ALL': [], 'FIND_ALL_IN': [], 'PAGINATION': []}";
     }
 
-    private static void responseArguments(List<String> args, JsonNode instruction) {
+    static void responseArguments(List<String> args, JsonNode instruction) {
         if (truth(instruction.path("searchable_fields"))) args.add("String query");
         args.add("List<String> fieldList");
         if (instruction.path("sort").booleanValue()) args.add("List<String> sortList");
     }
 
-    private static Parts parts(JsonNode instruction, Map<String, String> types) {
+    static Parts parts(JsonNode instruction, Map<String, String> types) {
         var suffix = new StringBuilder();
         var arguments = new ArrayList<String>();
         for (var filter : FILTERS) {
@@ -161,6 +161,11 @@ final class ServiceGenerator {
         if (!by.isEmpty()) comment.put("by_fields", pythonList(by.stream().sorted().toList()));
         comment.put("repository_instructions", repositoryInstructions("[]"));
         comment.put("entity_graph_collection", graph);
+        comment.put("searchable_field_length", Integer.toString(searchableCount(metadata, instruction, types)));
+        return commentText(comment);
+    }
+
+    static int searchableCount(JsonNode metadata, JsonNode instruction, Map<String, String> types) {
         var search = instruction.path("searchable_fields");
         var excluded = new LinkedHashSet<String>();
         for (var filter : FILTERS) {
@@ -175,12 +180,11 @@ final class ServiceGenerator {
         } else {
             candidates = List.of();
         }
-        long count = candidates.stream().filter(field -> "String".equals(types.get(field)) && !excluded.contains(field)).count();
-        comment.put("searchable_field_length", Long.toString(count));
-        return commentText(comment);
+        return (int) candidates.stream().filter(field -> "String".equals(types.get(field))
+                && !excluded.contains(field)).count();
     }
 
-    private static List<JsonNode> pagination(JsonNode metadata, Path path) {
+    static List<JsonNode> pagination(JsonNode metadata, Path path) {
         var result = new ArrayList<JsonNode>();
         instructions(metadata, "SERVICE_PAGINATION", path).forEach(result::add);
         for (var combination : instructions(metadata, "SERVICE_PAGINATION_COMBINATIONS", path)) {
@@ -207,13 +211,13 @@ final class ServiceGenerator {
         return result;
     }
 
-    private static List<String> names(JsonNode array) {
+    static List<String> names(JsonNode array) {
         var result = new ArrayList<String>();
         array.forEach(item -> result.add(item.asText()));
         return result;
     }
 
-    private static boolean truth(JsonNode node) {
+    static boolean truth(JsonNode node) {
         return node.booleanValue() || (node.isArray() && !node.isEmpty());
     }
 

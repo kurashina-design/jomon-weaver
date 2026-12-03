@@ -16,7 +16,7 @@ Metadata rejects duplicate JSON keys, undeclared list-query filter fields, and t
 
 ## Try the synthetic fixture
 
-Pass `-Djomon.services=true` to generate Service interfaces alongside Repositories. Supply the Response types referenced by the generated interfaces and, for pagination, `jp.kurashina.commons.resource.Pagination`. The synthetic fixture provides compile-only stand-ins in `fixtures/repository/compile-stubs`.
+Use `-Djomon.services=true`, `-Djomon.responses=true`, and `-Djomon.serviceImpl=true` to add the respective layers to Repository generation. Use the same flags in check mode. Generated Responses and implementations use the JPA static metamodel produced by Hibernate's annotation processor. The synthetic fixture generates the Response classes and provides compile-only commons types in `fixtures/repository/compile-stubs`.
 
 Use JDK 21 and Maven 3.9.9. From the repository root:
 

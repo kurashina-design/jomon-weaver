@@ -52,26 +52,47 @@ jobs:
           cmp fixtures/repository/expected-extended/LoanRepository.java \
             fixtures/repository/target/generated-sources/jomon/example/library/repository/LoanRepository.java
           mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.extendedQueries=true -Djomon.check=true
-      - name: Generate and compile Service interfaces
+      - name: Generate and compile all four layers
         run: |
-          mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.services=true
-          diff -r fixtures/repository/expected-service/library/example/library/service \
-            fixtures/repository/target/generated-sources/jomon/example/library/service
-          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.check=true
-      - name: Reject missing, changed, and unexpected Service output
+          mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.services=true -Djomon.responses=true -Djomon.serviceImpl=true
+          diff -r fixtures/repository/expected/library/example/library/repository \
+            fixtures/repository/target/generated-sources/jomon/example/library/repository
+          for expected in fixtures/repository/expected-service/library/example/library/service/*.java; do
+            cmp "$expected" "fixtures/repository/target/generated-sources/jomon/example/library/service/${expected##*/}"
+          done
+          diff -r fixtures/repository/expected-response/library/example/library/resource \
+            fixtures/repository/target/generated-sources/jomon/example/library/resource
+          for expected in fixtures/repository/expected-impl/library/example/library/service/*Impl.java; do
+            cmp "$expected" "fixtures/repository/target/generated-sources/jomon/example/library/service/${expected##*/}"
+          done
+          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.responses=true -Djomon.serviceImpl=true -Djomon.check=true
+      - name: Reject missing, changed, and unexpected generated output
         run: |
           output=fixtures/repository/target/generated-sources/jomon/example/library/service
           mv "$output/AuthorService.java" "$RUNNER_TEMP/AuthorService.java"
           cp "$output/ZineService.java" "$output/PublisherService.java"
           cp "$output/ZineService.java" "$output/UnexpectedService.java"
+          response=fixtures/repository/target/generated-sources/jomon/example/library/resource
+          mv "$response/AuthorResponse.java" "$RUNNER_TEMP/AuthorResponse.java"
+          cp "$response/ZineResponse.java" "$response/PublisherResponse.java"
+          cp "$response/ZineResponse.java" "$response/UnexpectedResponse.java"
+          mv "$output/AuthorServiceImpl.java" "$RUNNER_TEMP/AuthorServiceImpl.java"
+          cp "$output/ZineServiceImpl.java" "$output/PublisherServiceImpl.java"
+          cp "$output/ZineServiceImpl.java" "$output/UnexpectedServiceImpl.java"
           log="$RUNNER_TEMP/jomon-service-check.log"
-          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.check=true >"$log" 2>&1; then
+          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.responses=true -Djomon.serviceImpl=true -Djomon.check=true >"$log" 2>&1; then
             echo "Check mode accepted modified Service output" >&2
             exit 1
           fi
           grep -F 'missing: example/library/service/AuthorService.java' "$log"
           grep -F 'changed: example/library/service/PublisherService.java' "$log"
           grep -F 'unexpected: example/library/service/UnexpectedService.java' "$log"
+          grep -F 'missing: example/library/resource/AuthorResponse.java' "$log"
+          grep -F 'changed: example/library/resource/PublisherResponse.java' "$log"
+          grep -F 'unexpected: example/library/resource/UnexpectedResponse.java' "$log"
+          grep -F 'missing: example/library/service/AuthorServiceImpl.java' "$log"
+          grep -F 'changed: example/library/service/PublisherServiceImpl.java' "$log"
+          grep -F 'unexpected: example/library/service/UnexpectedServiceImpl.java' "$log"
           test ! -e "$output/AuthorService.java"
           cmp "$output/ZineService.java" "$output/PublisherService.java"
           test -f "$output/UnexpectedService.java"

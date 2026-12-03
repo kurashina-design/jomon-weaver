@@ -14,6 +14,12 @@ Pass `-Djomon.extendedQueries=true` to generate `EXISTS_BY`, `COUNT_BY`, `DELETE
 
 Metadata rejects duplicate JSON keys, undeclared list-query filter fields, and the legacy `ordered` key. Fix the metadata before generating code.
 
+## Entity input rules
+
+Use `fetch = FetchType.LAZY` on `@ManyToOne` and `@OneToOne` associations. Their JPA default is EAGER. Explicit EAGER is also rejected on `@OneToMany` and `@ManyToMany`, which default to LAZY. Lazy associations are required so that response field selection can avoid fetching unrelated values.
+
+Put metadata in either the Entity's `/* [REPOSITORY] {…} [/REPOSITORY] */` comment or a JSON file with the same base name beside it, such as `Book.json` beside `Book.java`. Write the same JSON object without the comment markers and use only one source per Entity. Both sources use the same validation and supply the metadata for the Repository and any enabled Service, Response, and ServiceImpl outputs. Check mode reads the same metadata and compares those outputs, so changes to the JSON file can cause a drift failure.
+
 ## Try the synthetic fixture
 
 Use `-Djomon.services=true`, `-Djomon.responses=true`, and `-Djomon.serviceImpl=true` to add the respective layers to Repository generation. Use the same flags in check mode. Generated Responses and implementations use the JPA static metamodel produced by Hibernate's annotation processor. The synthetic fixture generates the Response classes and provides compile-only commons types in `fixtures/repository/compile-stubs`.

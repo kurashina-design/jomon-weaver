@@ -1,8 +1,13 @@
 package jp.kurashina.jomon;
 
 import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.AssignmentTree;
+import com.sun.source.tree.MemberSelectTree;
+import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.ModifiersTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
+import com.sun.source.util.Trees;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -86,6 +91,29 @@ public final class RepositoryGenerator {
             for (var declaration : unit.getTypeDecls()) {
                 if (declaration instanceof ClassTree type
                         && fileName.equals(type.getSimpleName() + ".java")) {
+                    var positions = Trees.instance(parser).getSourcePositions();
+                    for (var member : type.getMembers()) {
+                        String name;
+                        ModifiersTree modifiers;
+                        if (member instanceof VariableTree field) {
+                            name = field.getName().toString();
+                            modifiers = field.getModifiers();
+                        } else if (member instanceof MethodTree method) {
+                            String getter = method.getName().toString();
+                            if (!method.getParameters().isEmpty() || !getter.startsWith("get") || getter.length() <= 3) {
+                                continue;
+                            }
+                            name = java.beans.Introspector.decapitalize(getter.substring(3));
+                            modifiers = method.getModifiers();
+                        } else {
+                            continue;
+                        }
+                        if (hasEagerAssociation(modifiers)) {
+                            long line = unit.getLineMap().getLineNumber(positions.getStartPosition(unit, member));
+                            throw new IllegalArgumentException(entitySource + ":" + line + ": field '"
+                                    + name + "' uses EAGER fetching. Write fetch = FetchType.LAZY.");
+                        }
+                    }
                     String packageName = unit.getPackageName() == null ? "" : unit.getPackageName().toString();
                     var imports = unit.getImports().stream().filter(entry -> !entry.isStatic())
                             .map(entry -> entry.getQualifiedIdentifier().toString()).toList();
@@ -94,6 +122,27 @@ public final class RepositoryGenerator {
             }
             throw new IllegalArgumentException("No class matching file name: " + entitySource);
         }
+    }
+
+    private static boolean hasEagerAssociation(ModifiersTree modifiers) {
+        for (var annotation : modifiers.getAnnotations()) {
+            String name = annotation.getAnnotationType().toString();
+            if (name.startsWith("jakarta.persistence.") || name.startsWith("javax.persistence.")) {
+                name = name.substring(name.lastIndexOf('.') + 1);
+            }
+            boolean toOne = name.equals("ManyToOne") || name.equals("OneToOne");
+            if (!toOne && !name.equals("ManyToMany") && !name.equals("OneToMany")) continue;
+            var fetch = annotation.getArguments().stream().filter(argument -> argument instanceof AssignmentTree assignment
+                    && assignment.getVariable().toString().equals("fetch")).map(AssignmentTree.class::cast).findFirst();
+            if (fetch.isEmpty()) {
+                if (toOne) return true;
+                continue;
+            }
+            var value = fetch.orElseThrow().getExpression();
+            if ((value instanceof MemberSelectTree member ? member.getIdentifier().toString() : value.toString())
+                    .equals("EAGER")) return true;
+        }
+        return false;
     }
 
     private static GeneratedRepository render(Path path, ParsedClass parsed, boolean extendedQueries,

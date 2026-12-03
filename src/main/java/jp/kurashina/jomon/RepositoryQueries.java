@@ -95,18 +95,31 @@ final class RepositoryQueries {
             throws IOException {
         String source = Files.readString(path);
         var matcher = METADATA.matcher(source);
-        if (!matcher.find()) {
-            if (source.contains("[REPOSITORY]")) {
+        boolean comment = matcher.find();
+        Path sidecar = path.resolveSibling(path.getFileName().toString().replaceFirst("\\.java$", ".json"));
+        boolean external = Files.exists(sidecar);
+        var marker = Pattern.compile("/\\*\\s*\\[REPOSITORY]").matcher(source);
+        boolean hasMarker = marker.find();
+        if (external && hasMarker) {
+            int line = lineAt(source, marker.start());
+            throw new IllegalArgumentException(path + ":" + line + ": metadata is also defined in "
+                    + sidecar + ":1. Keep either the Entity comment or the JSON file.");
+        }
+        if (!comment && !external) {
+            if (hasMarker) {
                 throw new IllegalArgumentException("Malformed repository metadata: " + path);
             }
             return new Queries(List.of(), List.of(), JSON.createObjectNode());
         }
+        Path metadataPath = external ? sidecar : path;
+        String json = external ? Files.readString(sidecar) : matcher.group(1);
+        int firstLine = external ? 1 : lineAt(source, matcher.start(1));
         JsonNode metadata;
         var warnings = new ArrayList<String>();
         try {
-            metadata = JSON.readTree(matcher.group(1));
+            metadata = JSON.readTree(json);
         } catch (JsonProcessingException error) {
-            int line = source.substring(0, matcher.start(1)).split("\\R", -1).length;
+            int line = firstLine;
             if (error.getLocation() != null) {
                 line += Math.max(0, error.getLocation().getLineNr() - 1);
             }
@@ -114,12 +127,49 @@ final class RepositoryQueries {
             if (message.startsWith("Duplicate field ")) {
                 message += "; keep one key and merge or remove the duplicate values.";
             }
-            throw new IllegalArgumentException(path + ":" + line + ": " + message, error);
+            throw new IllegalArgumentException(metadataPath + ":" + line + ": " + message, error);
         }
-        validateLegacyInputs(path, source, matcher.start(1), matcher.group(1), fieldTypes);
-        if (matcher.find() || metadata == null || !metadata.isObject()) {
-            throw new IllegalArgumentException("Expected one repository metadata object: " + path);
+        validateLegacyInputs(metadataPath, firstLine, json, fieldTypes);
+        if ((comment && matcher.find()) || metadata == null || !metadata.isObject()) {
+            throw new IllegalArgumentException(metadataPath + ":" + firstLine + ": expected one repository metadata object.");
         }
+        try {
+            return generateQueries(metadataPath, entity, id, fieldTypes, relations, extendedQueries, metadata, warnings);
+        } catch (IllegalArgumentException | UnsupportedOperationException error) {
+            if (!external) throw error;
+            throw new IllegalArgumentException(metadataPath + ":" + diagnosticLine(json, error.getMessage()) + ": "
+                    + error.getMessage().replace(": " + metadataPath, ""), error);
+        }
+    }
+
+    private static int lineAt(String source, int offset) {
+        return source.substring(0, offset).split("\\R", -1).length;
+    }
+
+    private static int diagnosticLine(String json, String message) throws IOException {
+        // Semantic validators identify the offending key or value in their message.
+        int line = 1;
+        int longest = 0;
+        try (var parser = JSON.createParser(json)) {
+            while (parser.nextToken() != null) {
+                if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME
+                        || parser.currentToken() == com.fasterxml.jackson.core.JsonToken.VALUE_STRING) {
+                    String token = parser.getText();
+                    if (token.length() > longest && !token.isBlank()
+                            && Pattern.compile("(?<![\\w$])" + Pattern.quote(token) + "(?![\\w$])")
+                                    .matcher(message).find()) {
+                        longest = token.length();
+                        line = parser.currentTokenLocation().getLineNr();
+                    }
+                }
+            }
+        }
+        return line;
+    }
+
+    private static Queries generateQueries(Path path, String entity, String id, Map<String, String> fieldTypes,
+                                           Map<String, String> relations, boolean extendedQueries, JsonNode metadata,
+                                           List<String> warnings) {
         metadata.fieldNames().forEachRemaining(key -> {
             if (key.equals("FETCH_PAGE")) {
                 warnings.add(path + ": FETCH_PAGE is ignored; use SERVICE_PAGINATION to generate page queries.");
@@ -370,9 +420,8 @@ final class RepositoryQueries {
     private static final Pattern LIST_FILTER_VALUE = Pattern.compile(
             "/(?:FIND_ALL|SERVICE_FIND_ALL)/[0-9]+/(?:by_fields|by_or_fields|by_not_fields|is_nulls|is_not_nulls)/[0-9]+");
 
-    private static void validateLegacyInputs(Path path, String source, int start, String json,
+    private static void validateLegacyInputs(Path path, int firstLine, String json,
                                              Map<String, String> fields) throws IOException {
-        int firstLine = source.substring(0, start).split("\\R", -1).length;
         try (var parser = JSON.createParser(json)) {
             while (parser.nextToken() != null) {
                 String pointer = parser.getParsingContext().pathAsPointer().toString();

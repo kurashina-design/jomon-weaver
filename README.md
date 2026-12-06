@@ -65,6 +65,18 @@ You can omit a required layer if its types are declared in your project's Java c
 
 The plugin generates only the helpers used by the selected layers in `<root>.support`, where `<root>` is the Entity package without its final `.domain` segment. Entities under the same root share one set of helpers. Use the same layer selection and `jomon.extendedQueries` setting for generation and drift checks.
 
+## Choose the Repository return type for single results
+
+Omit `<singleResult>` or set `<singleResult>entity</singleResult>` to return the Entity from generated single-result Repository queries. Existing metadata with `optional: true` keeps its Optional return type. Use `<singleResult>optional</singleResult>` to return `Optional<Entity>` from generated single-result queries. Maven's `-Djomon.singleResult=optional` overrides the POM for a run.
+
+Service signatures are stable across the settings. Service methods that return an Entity or Response return `null` when no row matches. A Service method already declared as Optional through the metadata still returns `Optional.empty()`. Methods supplied by Spring Data or inserted from your own source keep their declared types.
+
+## Explain generation
+
+Run `mvn jomon:explain` to list the generated method signatures and the metadata instructions that produced them. Add `-Djomon.entity=Book` to show only one Entity. The report uses the same `layers`, `singleResult`, and `jomon.extendedQueries` settings as generation.
+
+The goal prints Markdown and writes `target/jomon/explain/explain.md` and `target/jomon/explain/explain.json` (under the Maven build directory if customized). JSON schema version 1 includes the effective settings and each Entity's layer outputs, method signatures, metadata keys, and options. The goal does not modify generated Java, and check mode ignores the reports.
+
 ## Try the synthetic fixture
 
 Generated Responses and Service implementations use the JPA static metamodel produced by Hibernate's annotation processor. Use JDK 21 and Maven 3.9.9. From the repository root:

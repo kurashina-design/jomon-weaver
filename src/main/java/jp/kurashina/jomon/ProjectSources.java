@@ -20,14 +20,18 @@ final class ProjectSources {
     private final Map<String, List<Path>> files = new HashMap<>();
 
     ProjectSources(List<String> roots, Path output) throws IOException {
+        Path generated = GenerationMojo.canonicalPath(output);
         for (String root : roots) {
             Path directory = Path.of(root);
             if (!Files.isDirectory(directory)) continue;
             try (var paths = Files.walk(directory.toRealPath())) {
                 for (Path path : paths.filter(Files::isRegularFile)
-                        .filter(path -> !path.startsWith(output))
+                        .filter(path -> !path.startsWith(generated))
                         .filter(path -> path.getFileName().toString().endsWith(".java")).sorted().toList()) {
-                    files.computeIfAbsent(path.getFileName().toString(), ignored -> new ArrayList<>()).add(path);
+                    Path real = path.toRealPath();
+                    if (!real.startsWith(generated)) {
+                        files.computeIfAbsent(path.getFileName().toString(), ignored -> new ArrayList<>()).add(real);
+                    }
                 }
             }
         }

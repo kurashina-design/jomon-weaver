@@ -62,24 +62,32 @@ final class RepositoryQueries {
             new ListFilter("is_nulls", " AND ", " IS NULL", "IsNull", false),
             new ListFilter("is_not_nulls", " AND ", " IS NOT NULL", "IsNotNull", false));
 
+    record QueryMethod(ExplainedMethod explanation, String annotation, String query) {
+        String source() {
+            return (annotation.isEmpty() ? "" : "    " + annotation + "\n")
+                    + (query == null ? "" : "    @Query(\"" + query + "\")\n")
+                    + "    " + explanation.signature() + "\n";
+        }
+    }
+
     static final class OrderedMethods {
         private record MethodKey(String signature, String annotation, String query) {
         }
 
-        private final Map<MethodKey, String> entries = new LinkedHashMap<>();
+        private final Map<MethodKey, QueryMethod> entries = new LinkedHashMap<>();
 
-        void add(String signature, String comment, Graph graph, String query) {
+        void add(String key, String signature, String comment, Graph graph, String query) {
             String annotation = graph == null ? "" : graph.annotation();
-            entries.putIfAbsent(new MethodKey(signature, annotation, query), method(comment, graph, query, signature));
+            entries.putIfAbsent(new MethodKey(signature, annotation, query), method(key, comment, graph, query, signature));
         }
 
-        List<String> rendered() {
+        List<QueryMethod> rendered() {
             return entries.entrySet().stream()
                     .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(MethodKey::signature)))
                     .map(Map.Entry::getValue).toList();
         }
 
-        List<String> inOrder() {
+        List<QueryMethod> inOrder() {
             return List.copyOf(entries.values());
         }
     }
@@ -87,11 +95,11 @@ final class RepositoryQueries {
     private RepositoryQueries() {
     }
 
-    record Queries(List<String> methods, List<String> warnings, JsonNode metadata) {
+    record Queries(List<QueryMethod> methods, List<String> warnings, JsonNode metadata) {
     }
 
     static Queries parse(Path path, String entity, String id, Map<String, String> fieldTypes,
-                         Map<String, String> relations, boolean extendedQueries)
+                         Map<String, String> relations, boolean extendedQueries, SingleResult singleResult)
             throws IOException {
         String source = Files.readString(path);
         var matcher = METADATA.matcher(source);
@@ -134,7 +142,7 @@ final class RepositoryQueries {
             throw new IllegalArgumentException(metadataPath + ":" + firstLine + ": expected one repository metadata object.");
         }
         try {
-            return generateQueries(metadataPath, entity, id, fieldTypes, relations, extendedQueries, metadata, warnings);
+            return generateQueries(metadataPath, entity, id, fieldTypes, relations, extendedQueries, singleResult, metadata, warnings);
         } catch (IllegalArgumentException | UnsupportedOperationException error) {
             if (!external) throw error;
             throw new IllegalArgumentException(metadataPath + ":" + diagnosticLine(json, error.getMessage()) + ": "
@@ -168,7 +176,7 @@ final class RepositoryQueries {
     }
 
     private static Queries generateQueries(Path path, String entity, String id, Map<String, String> fieldTypes,
-                                           Map<String, String> relations, boolean extendedQueries, JsonNode metadata,
+                                           Map<String, String> relations, boolean extendedQueries, SingleResult singleResult, JsonNode metadata,
                                            List<String> warnings) {
         metadata.fieldNames().forEachRemaining(key -> {
             if (key.equals("FETCH_PAGE")) {
@@ -196,10 +204,10 @@ final class RepositoryQueries {
             }
             throw new IllegalArgumentException("entity_graphs must be a boolean or path array: " + path);
         };
-        var methods = new TreeMap<String, String>();
-        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, false, warnings);
-        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, true, warnings);
-        addDerived(methods, metadata.path(FIND_ONE), FIND_ONE, "findBy", entity, true, fieldTypes, path);
+        var methods = new TreeMap<String, QueryMethod>();
+        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, false, warnings, singleResult);
+        addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, true, warnings, singleResult);
+        addDerived(methods, metadata.path(FIND_ONE), FIND_ONE, "findBy", entity, true, fieldTypes, path, singleResult);
         var result = new ArrayList<>(methods.values());
         var lists = new OrderedMethods();
         addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, false);
@@ -213,17 +221,16 @@ final class RepositoryQueries {
         result.addAll(membership.rendered());
         result.addAll(pages);
         if (extendedQueries) {
-            var extensions = new TreeMap<String, String>();
-            addDerived(extensions, metadata.path("EXISTS_BY"), "EXISTS_BY", "existsBy", "boolean", false, fieldTypes, path);
-            addDerived(extensions, metadata.path("COUNT_BY"), "COUNT_BY", "countBy", "long", false, fieldTypes, path);
-            addDerived(extensions, metadata.path("DELETE_BY"), "DELETE_BY", "deleteBy", "long", false, fieldTypes, path);
-            addDerived(extensions, metadata.path("FIND_ONE_BY"), "FIND_ONE_BY", "findBy", entity, true, fieldTypes, path);
+            var extensions = new TreeMap<String, QueryMethod>();
+            addDerived(extensions, metadata.path("EXISTS_BY"), "EXISTS_BY", "existsBy", "boolean", false, fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("COUNT_BY"), "COUNT_BY", "countBy", "long", false, fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("DELETE_BY"), "DELETE_BY", "deleteBy", "long", false, fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("FIND_ONE_BY"), "FIND_ONE_BY", "findBy", entity, true, fieldTypes, path, singleResult);
             addDerived(extensions, metadata.path("FIND_FIRST_BY"), "FIND_FIRST_BY", "findFirstBy", entity, true,
-                    fieldTypes, path);
-            addDerived(extensions, metadata.path("MAX"), "MAX", "findMax", entity, false, fieldTypes, path);
+                    fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("MAX"), "MAX", "findMax", entity, false, fieldTypes, path, singleResult);
             extensions.values().forEach(value -> {
-                String body = value.substring(value.indexOf('\n'));
-                if (result.stream().noneMatch(existing -> existing.substring(existing.indexOf('\n')).equals(body))) {
+                if (result.stream().noneMatch(existing -> existing.source().equals(value.source()))) {
                     result.add(value);
                 }
             });
@@ -231,9 +238,9 @@ final class RepositoryQueries {
         return new Queries(List.copyOf(result), List.copyOf(warnings), metadata);
     }
 
-    private static void addFindBy(Map<String, String> methods, JsonNode metadata, String entity,
+    private static void addFindBy(Map<String, QueryMethod> methods, JsonNode metadata, String entity,
                                   Map<String, String> fieldTypes, GraphSelection selectGraphs, Path path,
-                                  boolean service, List<String> warnings) {
+                                  boolean service, List<String> warnings, SingleResult singleResult) {
         String key = service ? "SERVICE_FIND_BY" : "FIND_BY";
         for (JsonNode instruction : instructions(metadata, key, path)) {
             var options = readOptions(instruction, path);
@@ -259,15 +266,15 @@ final class RepositoryQueries {
                     plain.putIfAbsent("entity_graphs", "False");
                 }
                 plain.put("entity_graph_collection", "None");
-                String signature = entity + " findBy" + suffix + "(" + arguments + ");";
-                methods.putIfAbsent(signature, method(commentText(plain), null, query, signature));
+                String signature = singleResult.repositoryType(entity, false) + " findBy" + suffix + "(" + arguments + ");";
+                methods.putIfAbsent(signature, method(key, commentText(plain), null, query, signature));
             }
             for (Graph graph : selectGraphs.resolve(setting)) {
                 var comment = new LinkedHashMap<>(options);
                 comment.put("entity_graphs", "True");
                 comment.put("entity_graph_collection", graph.metadata());
-                String signature = entity + " find" + graph.withName() + "By" + suffix + "(" + arguments + ");";
-                methods.putIfAbsent(signature, method(commentText(comment), graph, query, signature));
+                String signature = singleResult.repositoryType(entity, false) + " find" + graph.withName() + "By" + suffix + "(" + arguments + ");";
+                methods.putIfAbsent(signature, method(key, commentText(comment), graph, query, signature));
             }
         }
     }
@@ -329,14 +336,14 @@ final class RepositoryQueries {
                         comment.put(option, value);
                     }
                 });
-                finishListMethod(methods, entity, name.toString(), arguments, comment, null, search.size(), query);
+                finishListMethod(methods, key, entity, name.toString(), arguments, comment, null, search.size(), query);
             }
             if (wantsGraphs || (service && !instruction.has("entity_graphs"))) {
                 for (var graph : graphs) {
                     var comment = new LinkedHashMap<>(options);
                     comment.remove("searchable_fields", "False");
                     comment.putIfAbsent("entity_graphs", "True");
-                    finishListMethod(methods, entity, name.toString(), arguments, comment, graph, search.size(), query);
+                    finishListMethod(methods, key, entity, name.toString(), arguments, comment, graph, search.size(), query);
                 }
             }
         }
@@ -403,18 +410,18 @@ final class RepositoryQueries {
                     comment.put("searchable_fields", options.getOrDefault("searchable_fields", "False"));
                     comment.put("sort", options.getOrDefault("sort", "False"));
                 }
-                finishListMethod(methods, entity, name, arguments, comment, graph, search.size(), query);
+                finishListMethod(methods, key, entity, name, arguments, comment, graph, search.size(), query);
             }
         }
     }
 
-    private static void finishListMethod(OrderedMethods methods, String entity, String name, List<String> arguments,
+    private static void finishListMethod(OrderedMethods methods, String key, String entity, String name, List<String> arguments,
                                          Map<String, String> comment, Graph graph, int searchCount, String query) {
         comment.put("entity_graph_collection", graph == null ? "None" : graph.metadata());
         comment.put("searchable_field_length", Integer.toString(searchCount));
         String signature = "List<" + entity + "> findAll" + (graph == null ? "" : graph.withName())
                 + name + "(" + String.join(", ", arguments) + ");";
-        methods.add(signature, commentText(comment), graph, query);
+        methods.add(key, signature, commentText(comment), graph, query);
     }
 
     private static final Pattern LIST_FILTER_VALUE = Pattern.compile(
@@ -514,9 +521,9 @@ final class RepositoryQueries {
         return stringFields(value, types, path);
     }
 
-    private static void addDerived(Map<String, String> methods, JsonNode instructions, String metadataKey,
+    private static void addDerived(Map<String, QueryMethod> methods, JsonNode instructions, String metadataKey,
                                    String prefix, String returnType, boolean supportsOptional,
-                                   Map<String, String> types, Path path) {
+                                   Map<String, String> types, Path path, SingleResult singleResult) {
         if (instructions.isMissingNode()) {
             return;
         }
@@ -592,14 +599,15 @@ final class RepositoryQueries {
                 throw new IllegalArgumentException("FIND_FIRST_BY needs a nonempty order_by: " + path);
             }
             String resultType = max ? types.get(numberField)
-                    : instruction.path("optional").booleanValue() ? "Optional<" + returnType + ">" : returnType;
+                    : supportsOptional ? singleResult.repositoryType(returnType, instruction.path("optional").booleanValue())
+                    : returnType;
             String filter = String.join("And", suffixes);
             String name = max ? prefix + upperFirst(numberField) + (filter.isEmpty() ? "" : "By" + filter)
                     : prefix + filter + (first ? "OrderBy" + String.join("", orderTerms) : "");
             String signature = resultType + " " + name + "(" + String.join(", ", arguments) + ");";
             String query = max ? "SELECT MAX(a." + numberField + ") FROM " + returnType + " a"
                     + (where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where)) : null;
-            methods.putIfAbsent(signature, method(comment.toString(), null, query, signature));
+            methods.putIfAbsent(signature, method(metadataKey, comment.toString(), null, query, signature));
         }
     }
 
@@ -662,10 +670,9 @@ final class RepositoryQueries {
                 .collect(Collectors.joining(" OR "));
     }
 
-    private static String method(String comment, Graph graph, String query, String signature) {
-        return "    /* {" + comment + "} */\n" + (graph == null ? "" : "    " + graph.annotation() + "\n")
-                + (query == null ? "" : "    @Query(\"" + query + "\")\n")
-                + "    " + signature + "\n";
+    private static QueryMethod method(String key, String details, Graph graph, String query, String signature) {
+        return new QueryMethod(ExplainedMethod.legacy(signature, key, details),
+                graph == null ? "" : graph.annotation(), query);
     }
 
     static String pythonList(List<String> fields) {

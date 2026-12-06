@@ -109,7 +109,11 @@ jobs:
           test -f "$output/UnexpectedService.java"
       - name: Validate Maven layer configuration and hand-written dependencies
         run: sh fixtures/layers/test-layers.sh
+      - name: Validate single-result configuration and explanation reports
+        run: sh fixtures/repository/test-single-result-and-explain.sh
       - name: Run generated code with Spring Boot and H2
         run: mvn -B -ntp -f fixtures/runtime/pom.xml clean test
+      - name: Run Optional Repository results with Spring Boot and H2
+        run: mvn -B -ntp -f fixtures/runtime/pom.xml clean test -Djomon.singleResult=optional
       - name: Verify Response exclusions with Spring Boot and H2
         run: sh fixtures/runtime/test-response-exclusions.sh

@@ -36,7 +36,7 @@ public final class RepositoryGenerator {
     }
 
     record GeneratedRepository(Path relativePath, String source, List<String> warnings,
-                               String domainPackage, long declarationLine, boolean sharedService,
+                               String domainPackage, long declarationLine, boolean sharedService, List<ExplainedMethod> methods,
                                Optional<ServiceGenerator.Output> service, Optional<ResponseGenerator.Output> response,
                                Optional<ServiceImplGenerator.Output> serviceImpl) {
     }
@@ -64,11 +64,16 @@ public final class RepositoryGenerator {
 
     static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries,
                                               boolean services, boolean responses, boolean serviceImpl) throws IOException {
+        return plan(entitySource, extendedQueries, services, responses, serviceImpl, SingleResult.ENTITY);
+    }
+
+    static Optional<GeneratedRepository> plan(Path entitySource, boolean extendedQueries, boolean services,
+                                               boolean responses, boolean serviceImpl, SingleResult singleResult) throws IOException {
         ParsedClass parsed = parseClass(entitySource);
         if (parsed.tree().getModifiers().getFlags().contains(Modifier.ABSTRACT)) {
             return Optional.empty();
         }
-        return Optional.of(render(entitySource, parsed, extendedQueries, services, responses, serviceImpl));
+        return Optional.of(render(entitySource, parsed, extendedQueries, services, responses, serviceImpl, singleResult));
     }
 
     private static ParsedClass parseClass(Path entitySource) throws IOException {
@@ -148,7 +153,7 @@ public final class RepositoryGenerator {
     }
 
     private static GeneratedRepository render(Path path, ParsedClass parsed, boolean extendedQueries,
-                                               boolean services, boolean responses, boolean serviceImpl) throws IOException {
+                                               boolean services, boolean responses, boolean serviceImpl, SingleResult singleResult) throws IOException {
         String domainPackage = parsed.packageName();
         ClassTree entity = parsed.tree();
         var fieldTypes = new LinkedHashMap<String, String>();
@@ -181,8 +186,8 @@ public final class RepositoryGenerator {
         String name = entity.getSimpleName().toString();
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
-        var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations, extendedQueries);
-        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, queries.methods(),
+        var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations, extendedQueries, singleResult);
+        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, queries.methods().stream().map(RepositoryQueries.QueryMethod::source).toList(),
                 parsed.imports());
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")
                 .resolve(name + "Repository.java");
@@ -202,10 +207,10 @@ public final class RepositoryGenerator {
                     queries.metadata()));
         }
         var implementation = serviceImpl ? Optional.of(ServiceImplGenerator.generate(path, domainPackage, name, idName,
-                fieldTypes, relations, parsed.imports(), queries.metadata())) : Optional.<ServiceImplGenerator.Output>empty();
+                fieldTypes, relations, parsed.imports(), queries.metadata(), singleResult)) : Optional.<ServiceImplGenerator.Output>empty();
         return new GeneratedRepository(relativePath, source, queries.warnings(), domainPackage,
                 parsed.declarationLine(), ServiceGenerator.truth(queries.metadata().path("SHARED_SERVICE")),
-                service, response, implementation);
+                queries.methods().stream().map(RepositoryQueries.QueryMethod::explanation).toList(), service, response, implementation);
     }
 
     private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity) throws IOException {

@@ -75,4 +75,20 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <profile>
+      <id>optional-single-result</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>jp.kurashina</groupId>
+            <artifactId>jomon-weaver-maven-plugin</artifactId>
+            <configuration>
+              <singleResult>optional</singleResult>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

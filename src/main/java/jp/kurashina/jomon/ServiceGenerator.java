@@ -22,7 +22,7 @@ import static jp.kurashina.jomon.RepositoryQueries.readOptions;
 import static jp.kurashina.jomon.RepositoryQueries.upperFirst;
 
 final class ServiceGenerator {
-    record Output(Path relativePath, String source) {}
+    record Output(Path relativePath, String source, List<ExplainedMethod> methods) {}
     private record Filter(String key, String prefix, String joiner, String suffix, boolean argument) {}
     private static final List<Filter> FILTERS = List.of(
             new Filter("by_fields", "By", "And", "", true),
@@ -42,21 +42,21 @@ final class ServiceGenerator {
         var graphs = RepositoryGraphs.parse(metadata.path("ENTITY_GRAPH_FIELDS"), metadata.path("PLURALITY"),
                 types, relations, path);
         String graph = graphs.isEmpty() ? "None" : graphs.getFirst().metadata();
-        var methods = new LinkedHashMap<String, String>();
+        var methods = new LinkedHashMap<String, ExplainedMethod>();
         String instance = Character.toLowerCase(entity.charAt(0)) + entity.substring(1);
         if (truth(metadata.path("BASIC_SAVE"))) {
-            methods.put(entity + " save(" + entity + " " + instance + ");", "");
+            explain(methods, "BASIC_SAVE", entity + " save(" + entity + " " + instance + ");", "");
         }
         if (truth(metadata.path("BASIC_SAVE_ALL"))) {
-            methods.put("List<" + entity + "> saveAll(List<" + entity + "> " + instance + "List);", "");
+            explain(methods, "BASIC_SAVE_ALL", "List<" + entity + "> saveAll(List<" + entity + "> " + instance + "List);", "");
         }
         if (truth(metadata.path("BASIC_FIND_ALL"))) {
-            methods.put("List<" + entity + "> findAll();", "");
-            methods.put("List<" + entity + "> findAll(Sort sort);", "");
+            explain(methods, "BASIC_FIND_ALL", "List<" + entity + "> findAll();", "");
+            explain(methods, "BASIC_FIND_ALL", "List<" + entity + "> findAll(Sort sort);", "");
         }
         if (truth(metadata.path("FIND_WITH_DEPENDENCIES_BY_ID_RAW"))) {
             for (var variant : graphs) {
-                methods.put(entity + " find" + variant.withName() + "By" + upperFirst(id)
+                explain(methods, "FIND_WITH_DEPENDENCIES_BY_ID_RAW", entity + " find" + variant.withName() + "By" + upperFirst(id)
                         + "(" + types.get(id) + " " + id + ");", "");
             }
         }
@@ -73,12 +73,12 @@ final class ServiceGenerator {
             comment.put("by_fields", pythonList(fields));
             comment.put("repository_instructions", repositoryInstructions("[]"));
             comment.put("entity_graph_collection", graph);
-            methods.putIfAbsent(response + " " + method + "(" + (arguments.isEmpty() ? "" : arguments + ", ")
+            explain(methods, "SERVICE_FIND_BY", response + " " + method + "(" + (arguments.isEmpty() ? "" : arguments + ", ")
                     + "List<String> fieldList);", commentText(comment));
             String variants = "[{'by_fields': " + pythonList(fields) + ", 'entity_graphs': True}, {'by_fields': "
                     + pythonList(fields) + ", 'entity_graphs': False}]";
             comment.put("repository_instructions", repositoryInstructions(variants));
-            methods.putIfAbsent(entity + " " + method + "(" + arguments + ");", commentText(comment));
+            explain(methods, "SERVICE_FIND_BY", entity + " " + method + "(" + arguments + ");", commentText(comment));
         }
         for (var instruction : instructions(metadata, "SERVICE_FIND_ONE_BY", path)) {
             var suffix = new ArrayList<String>();
@@ -91,14 +91,14 @@ final class ServiceGenerator {
                 }
             }
             String type = truth(instruction.path("optional")) ? "Optional<" + entity + ">" : entity;
-            methods.putIfAbsent(type + " findBy" + String.join("And", suffix) + "(" + String.join(", ", args) + ");",
+            explain(methods, "SERVICE_FIND_ONE_BY", type + " findBy" + String.join("And", suffix) + "(" + String.join(", ", args) + ");",
                     "'v2_extension': 'SERVICE_FIND_ONE_BY', " + commentText(readOptions(instruction, path)));
         }
         for (var instruction : instructions(metadata, "SERVICE_FIND_ALL", path)) {
             var parts = parts(instruction, types);
             if (parts == null) parts = new Parts("", new ArrayList<>());
             responseArguments(parts.arguments(), instruction);
-            methods.putIfAbsent("List<" + response + "> findAll" + parts.suffix() + "("
+            explain(methods, "SERVICE_FIND_ALL", "List<" + response + "> findAll" + parts.suffix() + "("
                     + String.join(", ", parts.arguments()) + ");", serviceComment(metadata, instruction, types, graph, path));
         }
         for (var instruction : instructions(metadata, "SERVICE_FIND_ALL_IN", path)) {
@@ -109,8 +109,8 @@ final class ServiceGenerator {
             var args = new ArrayList<String>();
             args.add("Collection<" + types.get(field) + "> " + plural(field));
             responseArguments(args, instruction);
-            methods.putIfAbsent("List<" + response + "> findAllBy" + upperFirst(field)
-                    + (negated ? "NotIn" : "In") + "(" + String.join(", ", args) + ");", "");
+            explain(methods, "SERVICE_FIND_ALL_IN", "List<" + response + "> findAllBy" + upperFirst(field)
+                    + (negated ? "NotIn" : "In") + "(" + String.join(", ", args) + ");", commentText(readOptions(instruction, path)));
         }
         for (var instruction : pagination(metadata, path)) {
             var parts = parts(instruction, types);
@@ -122,11 +122,22 @@ final class ServiceGenerator {
             args.add("List<String> fieldList");
             String suffix = parts.suffix().isEmpty() || parts.suffix().startsWith("By")
                     ? parts.suffix() : "By" + parts.suffix();
-            methods.putIfAbsent("Pagination<" + response + "> pagination" + suffix
+            explain(methods, paginationKey(metadata, instruction), "Pagination<" + response + "> pagination" + suffix
                     + "(" + String.join(", ", args) + ");", serviceComment(metadata, instruction, types, graph, path));
         }
         return new Output(Path.of(base.replace('.', '/'), "service", name + ".java"),
-                render(path, base, domainPackage, entity, response, name, methods, imports));
+                render(path, base, domainPackage, entity, response, name, methods, imports), List.copyOf(methods.values()));
+    }
+
+    private static void explain(Map<String, ExplainedMethod> methods, String key, String signature, String details) {
+        methods.putIfAbsent(signature, ExplainedMethod.legacy(signature, key, details));
+    }
+
+    static String paginationKey(JsonNode metadata, JsonNode instruction) {
+        for (JsonNode explicit : metadata.path("SERVICE_PAGINATION")) {
+            if (instruction == explicit) return "SERVICE_PAGINATION";
+        }
+        return "SERVICE_PAGINATION_COMBINATIONS";
     }
 
     private static String repositoryInstructions(String findBy) {
@@ -222,7 +233,7 @@ final class ServiceGenerator {
     }
 
     private static String render(Path path, String base, String domainPackage, String entity, String response,
-                                 String name, Map<String, String> methods, List<String> entityImports) throws IOException {
+                                 String name, Map<String, ExplainedMethod> methods, List<String> entityImports) throws IOException {
         var other = new TreeSet<String>();
         var java = new TreeSet<String>();
         var knownTypes = new LinkedHashMap<>(Map.of(
@@ -255,11 +266,10 @@ final class ServiceGenerator {
             out.append("\n\n");
         }
         boolean inserted = Files.exists(insertionPath);
-        for (var entry : methods.entrySet()) {
+        for (String signature : methods.keySet()) {
             if (!inserted) out.append('\n');
             inserted = false;
-            if (!entry.getValue().isEmpty()) out.append("    /* {").append(entry.getValue()).append("} */\n");
-            out.append("    ").append(entry.getKey()).append('\n');
+            out.append("    ").append(signature).append('\n');
         }
         if (!methods.isEmpty() || Files.exists(insertionPath)) out.append('\n');
         return out.append("}\n").toString();

@@ -16,7 +16,7 @@ import java.util.TreeSet;
 import static jp.kurashina.jomon.RepositoryQueries.upperFirst;
 
 final class ResponseGenerator {
-    record Output(Path relativePath, String source) {}
+    record Output(Path relativePath, String source, List<ExplainedMethod> methods) {}
     private static final Set<String> AUDIT = Set.of("createdBy", "createdDate", "lastModifiedBy", "lastModifiedDate", "version");
     private static final Map<String, String> TYPE_IMPORTS = Map.of(
             "BigDecimal", "java.math.BigDecimal", "Timestamp", "java.sql.Timestamp",
@@ -128,8 +128,17 @@ final class ResponseGenerator {
             imports.addAll(List.of("java.util.ArrayList", "java.util.List", "java.util.Arrays",
                     "java.util.stream.Collectors", SupportGenerator.packageFor(domainPackage) + ".StringUtils"));
         }
+        var options = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        if (!instruction.isMissingNode()) options.set("response", instruction);
+        if (metadata.has("ENTITY_GRAPH_FIELDS")) options.set("entityGraphFields", metadata.get("ENTITY_GRAPH_FIELDS"));
+        var methods = body.stream().filter(line -> line.startsWith("public ") || line.startsWith("private "))
+                .filter(line -> line.endsWith("{") || line.endsWith("{};") || line.endsWith("{;"))
+                .map(line -> line.substring(line.indexOf(' ') + 1, line.indexOf('{')).stripTrailing())
+                .map(signature -> ExplainedMethod.of(signature, instruction.isMissingNode()
+                        ? (metadata.has("ENTITY_GRAPH_FIELDS") ? "ENTITY_GRAPH_FIELDS" : null) : "RESPONSE", options))
+                .toList();
         return new Output(Path.of(pkg.replace('.', '/'), name + ".java"),
-                render(path, entity, name, pkg, domainPackage, imports, constants, body));
+                render(path, entity, name, pkg, domainPackage, imports, constants, body), methods);
     }
 
     private static String render(Path path, String entity, String name, String pkg, String domainPackage,

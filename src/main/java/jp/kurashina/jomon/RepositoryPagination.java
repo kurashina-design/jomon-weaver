@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import jp.kurashina.jomon.RepositoryGraphs.Graph;
 import jp.kurashina.jomon.RepositoryQueries.OrderedMethods;
+import jp.kurashina.jomon.RepositoryQueries.QueryMethod;
 
 import static jp.kurashina.jomon.RepositoryQueries.globalSearchFields;
 import static jp.kurashina.jomon.RepositoryQueries.instructions;
@@ -32,7 +33,7 @@ final class RepositoryPagination {
     private RepositoryPagination() {
     }
 
-    static List<String> render(JsonNode metadata, String entity, String id, Map<String, String> fieldTypes,
+    static List<QueryMethod> render(JsonNode metadata, String entity, String id, Map<String, String> fieldTypes,
                                List<Graph> graphs, Path path, OrderedMethods membership) {
         var direct = directPagination(metadata, entity, id, fieldTypes, path);
         if (!metadata.has("SERVICE_PAGINATION") && !metadata.has("SERVICE_PAGINATION_COMBINATIONS")) {
@@ -40,9 +41,10 @@ final class RepositoryPagination {
         }
         var derived = pagination(entity, id, fieldTypes, graphs, paginationRequests(metadata, fieldTypes, path),
                 membership);
-        var all = new LinkedHashSet<>(direct);
-        all.addAll(derived);
-        return List.copyOf(all);
+        var all = new java.util.LinkedHashMap<String, QueryMethod>();
+        direct.forEach(method -> all.putIfAbsent(method.source(), method));
+        derived.forEach(method -> all.putIfAbsent(method.source(), method));
+        return List.copyOf(all.values());
     }
 
     private record PageFilter(List<String> equal, List<String> nulls, List<String> notNulls) {
@@ -53,7 +55,7 @@ final class RepositoryPagination {
         }
     }
 
-    private record PaginationRequest(PageFilter filter, List<String> search, List<String> derivedSearch,
+    private record PaginationRequest(String key, PageFilter filter, List<String> search, List<String> derivedSearch,
                                      String reloadSearchComment) {
         List<String> reloadSearch(String id) {
             return derivedSearch.stream().filter(name -> !name.equals(id)).toList();
@@ -92,7 +94,7 @@ final class RepositoryPagination {
             } else if (!setting.isMissingNode() && !setting.isNull()) {
                 throw new IllegalArgumentException("searchable_fields must be a boolean or field array: " + path);
             }
-            requests.add(new PaginationRequest(filter, search, derived, debugSearch));
+            requests.add(new PaginationRequest("SERVICE_PAGINATION", filter, search, derived, debugSearch));
         }
         for (JsonNode configuration : instructions(metadata, "SERVICE_PAGINATION_COMBINATIONS", path)) {
             var options = configuration.fieldNames();
@@ -134,7 +136,7 @@ final class RepositoryPagination {
                         var search = searches ? globalSearchFields(metadata, types, path)
                                 : List.<String>of();
                         var derived = search.stream().filter(name -> !sorted.contains(name)).toList();
-                        requests.add(new PaginationRequest(filter, search, derived,
+                        requests.add(new PaginationRequest("SERVICE_PAGINATION_COMBINATIONS", filter, search, derived,
                                 searches ? pythonList(derived) : "False"));
                     }
                 }
@@ -149,7 +151,7 @@ final class RepositoryPagination {
                 optionalFields(instruction, "is_not_nulls", types, path));
     }
 
-    private static List<String> directPagination(JsonNode metadata, String entity, String id, Map<String, String> types,
+    private static List<QueryMethod> directPagination(JsonNode metadata, String entity, String id, Map<String, String> types,
                                                 Path path) {
         var pages = new OrderedMethods();
         for (JsonNode instruction : instructions(metadata, "PAGINATION", path)) {
@@ -164,7 +166,7 @@ final class RepositoryPagination {
                     .filter(name -> !filter.excludes(name)).toList();
             boolean identifier = trueOption(instruction, "identifier", path)
                     || trueOption(instruction, "with_identifier", path);
-            page(pages, entity, id, types, search, identifier, filter);
+            page(pages, "PAGINATION", entity, id, types, search, identifier, filter);
         }
         return pages.inOrder();
     }
@@ -181,7 +183,7 @@ final class RepositoryPagination {
         return collisions;
     }
 
-    private static List<String> pagination(String entity, String id, Map<String, String> types,
+    private static List<QueryMethod> pagination(String entity, String id, Map<String, String> types,
                                            List<Graph> graphs, List<PaginationRequest> requests, OrderedMethods reloads) {
         var pages = new OrderedMethods();
         var pageCollisions = collidingArities(requests.stream().map(PaginationRequest::derivedSearch).toList());
@@ -192,31 +194,31 @@ final class RepositoryPagination {
         for (var request : requests) {
             var filter = request.filter();
             var filteredSearch = request.search().stream().filter(name -> !filter.excludes(name)).toList();
-            page(pages, entity, id, types, filteredSearch, true, filter);
-            page(pages, entity, id, types, filteredSearch, false, filter);
+            page(pages, request.key(), entity, id, types, filteredSearch, true, filter);
+            page(pages, request.key(), entity, id, types, filteredSearch, false, filter);
             if (graphs.isEmpty()) {
                 continue;
             }
             if (filter.equal().isEmpty() || !pageCollisions.contains(request.derivedSearch().size())) {
-                page(pages, entity, id, types, request.derivedSearch(), true, PageFilter.NONE);
+                page(pages, request.key(), entity, id, types, request.derivedSearch(), true, PageFilter.NONE);
             }
-            page(pages, entity, id, types, List.of(), true, PageFilter.NONE);
+            page(pages, request.key(), entity, id, types, List.of(), true, PageFilter.NONE);
             var search = request.reloadSearch(id);
             boolean collision = !filter.equal().isEmpty() && reloadCollisions.contains(search.size());
             for (Graph variant : variants) {
-                reload(reloads, entity, id, types.get(id), collision ? List.of() : search,
+                reload(reloads, request.key(), entity, id, types.get(id), collision ? List.of() : search,
                         collision ? "False" : request.reloadSearchComment(), variant);
             }
         }
         if (!graphs.isEmpty() && !requests.isEmpty()) {
             for (Graph variant : variants) {
-                reload(reloads, entity, id, types.get(id), List.of(), "False", variant);
+                reload(reloads, requests.getFirst().key(), entity, id, types.get(id), List.of(), "False", variant);
             }
         }
         return pages.rendered();
     }
 
-    private static void reload(OrderedMethods methods, String entity, String id, String idType, List<String> search,
+    private static void reload(OrderedMethods methods, String key, String entity, String id, String idType, List<String> search,
                                  String searchMetadata, Graph graph) {
         String ids = plural(id);
         String predicate = "a." + id + " IN :" + ids;
@@ -230,10 +232,10 @@ final class RepositoryPagination {
         String signature = "List<" + entity + "> findAll" + (graph == null ? "" : graph.withName())
                 + "By" + upperFirst(id) + "In(Collection<" + idType + "> " + ids
                 + searchArguments(search) + ", Sort sort);";
-        methods.add(signature, comment, graph, "SELECT a FROM " + entity + " a WHERE " + predicate);
+        methods.add(key, signature, comment, graph, "SELECT a FROM " + entity + " a WHERE " + predicate);
     }
 
-    private static void page(OrderedMethods pages, String entity, String id, Map<String, String> types,
+    private static void page(OrderedMethods pages, String key, String entity, String id, Map<String, String> types,
                              List<String> search, boolean identifier, PageFilter filter) {
         var predicates = new ArrayList<String>();
         var parts = new StringBuilder();
@@ -266,7 +268,7 @@ final class RepositoryPagination {
                 + fieldComment("is_nulls", filter.nulls()) + fieldComment("is_not_nulls", filter.notNulls())
                 + ", 'entity_graph_collection': None, 'searchable_field_length': "
                 + search.size();
-        pages.add(signature, comment, null, query);
+        pages.add(key, signature, comment, null, query);
     }
 
     private static String fieldComment(String key, List<String> fields) {

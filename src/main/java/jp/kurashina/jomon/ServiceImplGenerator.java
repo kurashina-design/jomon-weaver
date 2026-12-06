@@ -20,7 +20,7 @@ import static jp.kurashina.jomon.ServiceGenerator.names;
 import static jp.kurashina.jomon.ServiceGenerator.truth;
 
 final class ServiceImplGenerator {
-    record Output(Path relativePath, String source) {}
+    record Output(Path relativePath, String source, List<ExplainedMethod> methods) {}
     private final String entity;
     private final String instance;
     private final String repo;
@@ -30,13 +30,18 @@ final class ServiceImplGenerator {
     private final String id;
     private final Map<String, String> types;
     private final List<Graph> graphs;
+    private final SingleResult singleResult;
+    private final List<ExplainedMethod> explained = new ArrayList<>();
+    private String metadataKey;
+    private JsonNode instruction;
     private final List<String> body = new ArrayList<>();
 
-    private ServiceImplGenerator(String entity, String id, Map<String, String> types, List<Graph> graphs) {
+    private ServiceImplGenerator(String entity, String id, Map<String, String> types, List<Graph> graphs, SingleResult singleResult) {
         this.entity = entity;
         this.id = id;
         this.types = types;
         this.graphs = graphs;
+        this.singleResult = singleResult;
         instance = Character.toLowerCase(entity.charAt(0)) + entity.substring(1);
         repo = instance + "Repository";
         response = entity + "Response";
@@ -45,46 +50,69 @@ final class ServiceImplGenerator {
     }
 
     static Output generate(Path path, String pkg, String entity, String id, Map<String, String> types,
-                           Map<String, String> relations, List<String> imports, JsonNode metadata) throws IOException {
+                           Map<String, String> relations, List<String> imports, JsonNode metadata, SingleResult singleResult) throws IOException {
         var graphs = RepositoryGraphs.parse(metadata.path("ENTITY_GRAPH_FIELDS"), metadata.path("PLURALITY"),
                 types, relations, path);
-        var generator = new ServiceImplGenerator(entity, id, types, graphs);
+        var generator = new ServiceImplGenerator(entity, id, types, graphs, singleResult);
         generator.methods(metadata, path);
         return generator.render(path, pkg, imports, metadata);
     }
 
     private void methods(JsonNode metadata, Path path) {
         if (truth(metadata.path("BASIC_SAVE"))) {
+            explainFrom("BASIC_SAVE", metadata.path("BASIC_SAVE"));
             start(entity + " save(" + entity + " " + instance + ")", true, false);
             add("    return " + call("save", instance) + ";     ", "}");
         }
         if (truth(metadata.path("BASIC_SAVE_ALL"))) {
+            explainFrom("BASIC_SAVE_ALL", metadata.path("BASIC_SAVE_ALL"));
             start("List<" + entity + "> saveAll(List<" + entity + "> " + list + ")", true, false);
             add("    return " + call("saveAll", list) + ";", "}");
         }
         if (truth(metadata.path("BASIC_FIND_ALL"))) {
+            explainFrom("BASIC_FIND_ALL", metadata.path("BASIC_FIND_ALL"));
             start("List<" + entity + "> findAll()", true, true);
             add("    return " + call("findAll", "") + ";     ", "}");
             start("List<" + entity + "> findAll(Sort sort)", true, true);
             add("    return " + call("findAll", "sort") + ";     ", "}");
         }
         if (truth(metadata.path("FIND_WITH_DEPENDENCIES_BY_ID_RAW"))) {
+            explainFrom("FIND_WITH_DEPENDENCIES_BY_ID_RAW", metadata.path("FIND_WITH_DEPENDENCIES_BY_ID_RAW"));
             for (var graph : graphs) {
                 String name = "find" + graph.withName() + "By" + upperFirst(id);
+                explained.add(ExplainedMethod.of(entity + " " + name + "(" + types.get(id) + " " + id + ")",
+                        metadataKey, instruction));
                 add("", "@Override", "@Transactional(readOnly = true)",
                         "public " + entity + " " + name + "(" + types.get(id) + " " + id + "){",
-                        "    return " + call(name, id) + ";", "}");
+                        "    return " + singleResult.unwrap(call(name, id)) + ";", "}");
             }
         }
-        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_BY", path))) findBy(instruction);
-        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_ONE_BY", path))) findOne(instruction);
-        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_ALL", path))) listQuery(metadata, instruction, false);
-        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_ALL_IN", path))) listQuery(metadata, instruction, true);
-        for (var instruction : new LinkedHashSet<>(ServiceGenerator.pagination(metadata, path))) paginate(metadata, instruction, path);
+        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_BY", path))) {
+            explainFrom("SERVICE_FIND_BY", instruction);
+            findBy(instruction);
+        }
+        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_ONE_BY", path))) {
+            explainFrom("SERVICE_FIND_ONE_BY", instruction);
+            findOne(instruction);
+        }
+        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_ALL", path))) {
+            explainFrom("SERVICE_FIND_ALL", instruction);
+            listQuery(metadata, instruction, false);
+        }
+        for (var instruction : unique(instructions(metadata, "SERVICE_FIND_ALL_IN", path))) {
+            explainFrom("SERVICE_FIND_ALL_IN", instruction);
+            listQuery(metadata, instruction, true);
+        }
+        for (var instruction : new LinkedHashSet<>(ServiceGenerator.pagination(metadata, path))) {
+            explainFrom(ServiceGenerator.paginationKey(metadata, instruction), instruction);
+            paginate(metadata, instruction, path);
+        }
         String collection = instance + "Collection";
         String responses = instance + "ResponseList";
-        add("", "private List<" + response + "> " + resourceList + "(Collection<" + entity + "> " + collection
-                        + ", ResponseField responseField) {",
+        String signature = "List<" + response + "> " + resourceList + "(Collection<" + entity + "> " + collection
+                + ", ResponseField responseField)";
+        explained.add(new ExplainedMethod(signature, null, "{}"));
+        add("", "private " + signature + " {",
                 "    List<" + response + "> " + responses + " = new ArrayList<>();",
                 "    if (CollectionUtils.isNotEmpty(" + collection + ")) {",
                 "        " + collection + ".forEach(" + instance + " -> " + responses + ".add(new " + response
@@ -98,7 +126,7 @@ final class ServiceImplGenerator {
         String args = fields.stream().map(field -> types.get(field) + " " + field).collect(Collectors.joining(", "));
         String values = String.join(", ", fields);
         String fallback = fields.equals(List.of("id")) ? call("findById", "id") + ".orElse(null)"
-                : call("find" + suffix, values);
+                : singleResult.unwrap(call("find" + suffix, values));
         start(entity + " find" + suffix + "(" + args + ")", true, true);
         add("    return " + fallback + ";", "}");
         start(response + " find" + suffix + "(" + args + ", List<String> fieldList)", true, true);
@@ -128,10 +156,12 @@ final class ServiceImplGenerator {
         }
         if (suffix.isEmpty()) return;
         String method = "findBy" + String.join("And", suffix);
-        String result = truth(instruction.path("optional")) ? "Optional<" + entity + ">" : entity;
+        boolean optional = truth(instruction.path("optional"));
+        String result = optional ? "Optional<" + entity + ">" : entity;
         String arguments = names.stream().map(field -> types.get(field) + " " + field).collect(Collectors.joining(", "));
         start(result + " " + method + "(" + arguments + ")", true, true);
-        add("    return " + call(method, String.join(", ", names)) + ";", "}");
+        String call = call(method, String.join(", ", names));
+        add("    return " + (optional ? call : singleResult.unwrap(call)) + ";", "}");
     }
 
     private void listQuery(JsonNode metadata, JsonNode instruction, boolean membership) {
@@ -224,8 +254,10 @@ final class ServiceImplGenerator {
         for (var graph : graphs) {
             String dependency = pagination ? graph.paginationDependency() : graph.dependencies();
             if (dependency == null) break;
+            String query = call(prefix + graph.withName() + suffix, arguments);
+            if (prefix.equals("find")) query = singleResult.unwrap(query);
             add("        " + (first ? "if" : "} else if") + " (responseField.containsAll(" + dependency + ")) {",
-                    "            " + variable + " = " + call(prefix + graph.withName() + suffix, arguments) + ";");
+                    "            " + variable + " = " + query + ";");
             first = false;
         }
         add("        } else {", "            " + variable + " = " + fallback + ";", "        }",
@@ -276,13 +308,19 @@ final class ServiceImplGenerator {
         }
         body.subList(manual == null ? 0 : 1, body.size())
                 .forEach(line -> out.append(line.isEmpty() ? "" : "    ").append(line).append('\n'));
-        return new Output(Path.of(servicePackage.replace('.', '/'), name + "Impl.java"), out.append("}\n").toString());
+        return new Output(Path.of(servicePackage.replace('.', '/'), name + "Impl.java"), out.append("}\n").toString(), List.copyOf(explained));
+    }
+
+    private void explainFrom(String key, JsonNode value) {
+        metadataKey = key;
+        instruction = value;
     }
 
     private void start(String signature, boolean override, boolean transactional) {
         add("");
         if (override) add("@Override");
         if (transactional) add("@Transactional(readOnly = true)");
+        explained.add(ExplainedMethod.of(signature, metadataKey, instruction));
         add("public " + signature + " {");
     }
 

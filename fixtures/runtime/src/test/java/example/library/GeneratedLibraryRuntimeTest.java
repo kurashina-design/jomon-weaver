@@ -4,7 +4,9 @@ import example.library.domain.Author;
 import example.library.domain.Book;
 import example.library.domain.Publisher;
 import example.library.resource.BookResponse;
+import example.library.service.AuthorService;
 import example.library.service.BookService;
+import example.library.service.PublisherService;
 import example.library.support.PaginationHelper;
 import example.library.support.QueryFields;
 import example.library.support.QueryFieldsArgumentResolver;
@@ -107,6 +109,8 @@ class GeneratedLibraryRuntimeTest {
     @Autowired private ApplicationContext context;
     @Autowired private WebApplicationContext webContext;
     @Autowired private BookService books;
+    @Autowired private AuthorService authors;
+    @Autowired private PublisherService publishers;
     @Autowired private EntityManager entityManager;
     @Autowired private TransactionTemplate transactions;
 
@@ -229,6 +233,18 @@ class GeneratedLibraryRuntimeTest {
         assertThat(publisherOnly.getTitle()).isEqualTo("Solo");
         assertThat(publisherOnly.getPublisher()).isNotNull();
         assertThat(publisherOnly.getAuthor()).isNull();
+    }
+
+    @Test
+    void keepsServiceResultsForFoundAndMissingRows() {
+        assertThat(books.findByAuthorId(20L)).isNotNull();
+        assertThat(books.findByAuthorId(99L)).isNull();
+        assertThat(books.findByAuthorId(99L, List.of("title", "author"))).isNull();
+        assertThat(authors.findWithBooksById(20L)).isNotNull();
+        assertThat(authors.findWithBooksById(99L)).isNull();
+        assertThat(publishers.findByNameAndRetiredAtIsNull("Library Press")).isPresent();
+        assertThat(publishers.findByNameAndRetiredAtIsNull("Unknown")).isEmpty();
+        assertThat(publishers.findByCountryNotAndRetiredAtIsNotNull("Unknown")).isNull();
     }
 
     @Test

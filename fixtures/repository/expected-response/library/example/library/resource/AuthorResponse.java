@@ -83,6 +83,8 @@ public class AuthorResponse extends AbstractEntityResponse {
 
     private String penName;
 
+    private String internalNote;
+
     private List<BookResponse> books;
 
 }

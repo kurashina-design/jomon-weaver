@@ -105,3 +105,5 @@ jobs:
           test -f "$output/UnexpectedService.java"
       - name: Run generated code with Spring Boot and H2
         run: mvn -B -ntp -f fixtures/runtime/pom.xml clean test
+      - name: Verify Response exclusions with Spring Boot and H2
+        run: sh fixtures/runtime/test-response-exclusions.sh

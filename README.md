@@ -33,7 +33,9 @@ BookResponse book(@QueryFields List<String> fields) {
 }
 ```
 
-`GET /book?fields=id,title,author[id,name]` selects `id`, `title`, `author.id`, and `author.name`. Nested brackets are supported. For example, `@QueryFields(excluding = "author.secret")` excludes that path and its descendants. Adding `.*` has the same effect. Invalid bracket syntax returns HTTP 400.
+`GET /book?fields=id,title,author[id,name]` selects `id`, `title`, `author.id`, and `author.name`. Nested brackets are supported. For example, `@QueryFields(excluding = "author.books")` prevents clients from selecting that path and its descendants, which can avoid expanding a large collection. Adding `.*` has the same effect. Invalid bracket syntax and explicit selections with no fields remaining after exclusions return HTTP 400.
+
+`excluding` limits the paths clients can select. It is not access control. Selecting a parent path can still return its default properties. Put any field that must never be returned in `RESPONSE.exclusions` in the metadata of the Entity that declares it, so the generated Response has no such property.
 
 ## Try the synthetic fixture
 

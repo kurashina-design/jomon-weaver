@@ -28,6 +28,7 @@ public final class QueryFieldsArgumentResolver implements HandlerMethodArgumentR
                 parameter.getParameterAnnotation(QueryFields.class), parameter.getParameter());
         String name = annotation.name().isEmpty() ? "fields" : annotation.name();
         String value = request.getParameter(name);
+        boolean fieldsSpecified = value != null && !value.isEmpty();
         if (value == null || value.isEmpty()) value = annotation.defaultValue();
         if (value.isEmpty()) {
             if (annotation.required()) throw new MissingServletRequestParameterException(name, "List");
@@ -36,11 +37,17 @@ public final class QueryFieldsArgumentResolver implements HandlerMethodArgumentR
         try {
             var exclusions = Arrays.stream(annotation.excluding())
                     .map(path -> path.endsWith(".*") ? path.substring(0, path.length() - 2) : path).toList();
-            return normalizeBracketFields(value).stream()
+            var withinDepth = normalizeBracketFields(value).stream()
                     .filter(path -> annotation.maxDepth() >= 99
                             || path.chars().filter(c -> c == '.').count() <= annotation.maxDepth())
+                    .toList();
+            var selected = withinDepth.stream()
                     .filter(path -> exclusions.stream().noneMatch(base -> path.equals(base) || path.startsWith(base + ".")))
                     .toList();
+            if (fieldsSpecified && !withinDepth.isEmpty() && selected.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No selectable " + name + " remain after exclusions");
+            }
+            return selected;
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid " + name + " syntax", invalid);
         }

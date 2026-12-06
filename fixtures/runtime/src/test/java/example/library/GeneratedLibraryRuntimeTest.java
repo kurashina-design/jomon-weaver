@@ -50,6 +50,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                         + "example.library.GeneratedLibraryRuntimeTest$SqlCapture"
         })
 class GeneratedLibraryRuntimeTest {
+    private static final String INTERNAL_NOTE = "Fictional cataloguing note";
+
     @SpringBootApplication(scanBasePackages = {"example.library.service", "example.library.support"})
     @Import({LibraryController.class, UserMvcConfiguration.class})
     static class LibraryApplication {}
@@ -64,6 +66,11 @@ class GeneratedLibraryRuntimeTest {
 
         @GetMapping("/book")
         BookResponse book(@QueryFields List<String> fields) {
+            return books.findByAuthorId(20L, fields);
+        }
+
+        @GetMapping("/book/limited-fields")
+        BookResponse bookWithLimitedFields(@QueryFields(excluding = "author.internalNote") List<String> fields) {
             return books.findByAuthorId(20L, fields);
         }
 
@@ -160,6 +167,38 @@ class GeneratedLibraryRuntimeTest {
     }
 
     @Test
+    void comparesQueryFieldsExcludingWithResponseMetadataExclusions() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+        String path = "/book/limited-fields";
+        var parent = mvc.perform(get(path).param("fields", "author"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.author.name").value("Solo Author"));
+        var explicit = mvc.perform(get("/book").param("fields", "author[name,internalNote]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.author.name").value("Solo Author"));
+        if (Boolean.getBoolean("fixture.responseExclusions")) {
+            parent.andExpect(jsonPath("$.author.internalNote").doesNotHaveJsonPath());
+            explicit.andExpect(jsonPath("$.author.internalNote").doesNotHaveJsonPath());
+        } else {
+            parent.andExpect(jsonPath("$.author.internalNote").value(INTERNAL_NOTE));
+            explicit.andExpect(jsonPath("$.author.internalNote").value(INTERNAL_NOTE));
+        }
+
+        mvc.perform(get(path).param("fields", "author[internalNote]"))
+                .andExpect(status().isBadRequest())
+                .andExpect(status().reason("No selectable fields remain after exclusions"));
+        mvc.perform(get(path).param("fields", "author[name,internalNote]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.author.name").value("Solo Author"))
+                .andExpect(jsonPath("$.author.internalNote").doesNotHaveJsonPath());
+        mvc.perform(get(path))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.title").value("Solo"))
+                .andExpect(jsonPath("$.author").doesNotHaveJsonPath());
+    }
+
+    @Test
     void paginationHasNoPreviousPageZeroAndPreservesSortOrder() {
         var helper = new PaginationHelper<Integer, Integer>();
         Sort sort = Sort.by(Sort.Order.asc("title"), Sort.Order.desc("publishedAt"));
@@ -248,6 +287,7 @@ class GeneratedLibraryRuntimeTest {
         var author = new Author();
         ReflectionTestUtils.setField(author, "id", id);
         ReflectionTestUtils.setField(author, "name", name);
+        ReflectionTestUtils.setField(author, "internalNote", INTERNAL_NOTE);
         entityManager.persist(author);
         return author;
     }

@@ -9,7 +9,9 @@ import java.util.regex.Pattern;
 
 final class SupportGenerator {
     private static final Map<String, List<String>> DEPENDENCIES = Map.of(
-            "AbstractEntityResponse", List.of("AbstractAuditResponse"),
+            "AbstractEntityResponse", List.of("AbstractAuditResponse", "JomonQueryFieldsMvcConfiguration"),
+            "JomonQueryFieldsMvcConfiguration", List.of("QueryFieldsArgumentResolver"),
+            "QueryFieldsArgumentResolver", List.of("QueryFields"),
             "Pagination", List.of("CurrentNumberOfElementsMap"),
             "PaginationHelper", List.of("Pagination", "ResponseFieldUtils", "StringUtils"),
             "ResponseFieldUtils", List.of("ResponseField", "CollectionUtils"),

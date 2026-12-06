@@ -20,6 +20,21 @@ Use `fetch = FetchType.LAZY` on `@ManyToOne` and `@OneToOne` associations. Their
 
 Put metadata in either the Entity's `/* [REPOSITORY] {…} [/REPOSITORY] */` comment or a JSON file with the same base name beside it, such as `Book.json` beside `Book.java`. Write the same JSON object without the comment markers and use only one source per Entity. Both sources use the same validation and supply the metadata for the Repository and any enabled Service, Response, and ServiceImpl outputs. Check mode reads the same metadata and compares those outputs, so changes to the JSON file can cause a drift failure.
 
+## Select response fields with `@QueryFields`
+
+When generating the Response layer, include Spring MVC (`spring-webmvc` and its `spring-web` dependency, or Spring Boot's MVC starter). Keep `<root>.support` in your application's component scan. The generated configurer adds a resolver alongside existing MVC configuration.
+
+In your own controller, import `QueryFields` from `<root>.support` and pass the resolved list to the generated Service:
+
+```java
+@GetMapping("/book")
+BookResponse book(@QueryFields List<String> fields) {
+    return books.findByAuthorId(20L, fields);
+}
+```
+
+`GET /book?fields=id,title,author[id,name]` selects `id`, `title`, `author.id`, and `author.name`. Nested brackets are supported. For example, `@QueryFields(excluding = "author.secret")` excludes that path and its descendants. Adding `.*` has the same effect. Invalid bracket syntax returns HTTP 400.
+
 ## Try the synthetic fixture
 
 Use `-Djomon.services=true`, `-Djomon.responses=true`, and `-Djomon.serviceImpl=true` to add the respective layers to Repository generation. Generated Responses and implementations use the JPA static metamodel produced by Hibernate's annotation processor.

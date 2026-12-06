@@ -5,6 +5,9 @@ import example.library.domain.Book;
 import example.library.domain.Publisher;
 import example.library.resource.BookResponse;
 import example.library.service.BookService;
+import example.library.support.PaginationHelper;
+import example.library.support.QueryFields;
+import example.library.support.QueryFieldsArgumentResolver;
 import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Locale;
@@ -17,15 +20,27 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(classes = GeneratedLibraryRuntimeTest.LibraryApplication.class,
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
                 "spring.datasource.url=jdbc:h2:mem:jomon-library;DB_CLOSE_DELAY=-1",
                 "spring.jpa.hibernate.ddl-auto=create-drop",
@@ -35,8 +50,42 @@ import static org.assertj.core.api.Assertions.assertThat;
                         + "example.library.GeneratedLibraryRuntimeTest$SqlCapture"
         })
 class GeneratedLibraryRuntimeTest {
-    @SpringBootApplication(scanBasePackages = "example.library.service")
+    @SpringBootApplication(scanBasePackages = {"example.library.service", "example.library.support"})
+    @Import({LibraryController.class, UserMvcConfiguration.class})
     static class LibraryApplication {}
+
+    @RestController
+    static class LibraryController {
+        private final BookService books;
+
+        LibraryController(BookService books) {
+            this.books = books;
+        }
+
+        @GetMapping("/book")
+        BookResponse book(@QueryFields List<String> fields) {
+            return books.findByAuthorId(20L, fields);
+        }
+
+        @GetMapping("/fields")
+        List<String> fields(@QueryFields(excluding = {"user.profile.*", "author"}) List<String> fields) {
+            return fields;
+        }
+    }
+
+    static class UserMvcConfiguration implements WebMvcConfigurer {
+        @Override
+        public void addInterceptors(InterceptorRegistry registry) {
+            registry.addInterceptor(new HandlerInterceptor() {
+                @Override
+                public boolean preHandle(jakarta.servlet.http.HttpServletRequest request,
+                                         jakarta.servlet.http.HttpServletResponse response, Object handler) {
+                    response.setHeader("X-Fixture-Configurer", "active");
+                    return true;
+                }
+            });
+        }
+    }
 
     public static class SqlCapture implements StatementInspector {
         private static final List<String> STATEMENTS = new CopyOnWriteArrayList<>();
@@ -49,6 +98,7 @@ class GeneratedLibraryRuntimeTest {
     }
 
     @Autowired private ApplicationContext context;
+    @Autowired private WebApplicationContext webContext;
     @Autowired private BookService books;
     @Autowired private EntityManager entityManager;
     @Autowired private TransactionTemplate transactions;
@@ -77,6 +127,56 @@ class GeneratedLibraryRuntimeTest {
     @Test
     void startsWithAllGeneratedRepositories() {
         assertThat(context.getBeansOfType(org.springframework.data.jpa.repository.JpaRepository.class)).hasSize(7);
+    }
+
+    @Test
+    void resolvesHttpFieldsAlongsideTheApplicationsOwnConfigurer() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+        mvc.perform(get("/book").param("fields", "id,title,author[id,name]"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Fixture-Configurer", "active"))
+                .andExpect(jsonPath("$.id").value(5)).andExpect(jsonPath("$.title").value("Solo"))
+                .andExpect(jsonPath("$.author.id").value(20)).andExpect(jsonPath("$.author.name").value("Solo Author"))
+                .andExpect(jsonPath("$.publisher").doesNotExist());
+        SqlCapture.STATEMENTS.clear();
+        mvc.perform(get("/book").param("fields", "id,title"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Solo"))
+                .andExpect(jsonPath("$.author").doesNotExist()).andExpect(jsonPath("$.publisher").doesNotExist());
+        assertThat(SqlCapture.STATEMENTS).anyMatch(sql -> sql.contains("from book "));
+        assertThat(SqlCapture.STATEMENTS).noneMatch(sql -> sql.matches("(?s).*\\b(from|join)\\s+(author|publisher)\\b.*"));
+    }
+
+    @Test
+    void resolvesNestedPathsExcludesWholeSubtreesAndRejectsInvalidInput() throws Exception {
+        var resolver = new QueryFieldsArgumentResolver();
+        assertThat(resolver.normalizeBracketFields("id,user[id, profile[image]]"))
+                .containsExactly("id", "user.id", "user.profile.image");
+        for (String invalid : List.of("id,author[name", "author[]", "author.name]", "id,,title")) {
+            assertThatIllegalArgumentException().isThrownBy(() -> resolver.normalizeBracketFields(invalid));
+        }
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+        mvc.perform(get("/fields").param("fields", "id,user[id,profile[image],profile],author,author[name],authorId"))
+                .andExpect(status().isOk()).andExpect(content().json("[\"authorId\",\"id\",\"user.id\"]"));
+        mvc.perform(get("/book").param("fields", "id,author[name")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void paginationHasNoPreviousPageZeroAndPreservesSortOrder() {
+        var helper = new PaginationHelper<Integer, Integer>();
+        Sort sort = Sort.by(Sort.Order.asc("title"), Sort.Order.desc("publishedAt"));
+        var first = PageRequest.of(0, 10, sort);
+        assertThat(helper.get(new PageImpl<>(List.of(), first, 0), null, null, List.of()).getPrevPageNumber()).isNull();
+        assertThat(helper.get(new PageImpl<>(List.of(), first.withPage(2), 0), null, null, List.of())
+                .getPrevPageNumber()).isNull();
+        var shortPage = helper.get(new PageImpl<>(List.of(1, 2, 3, 4, 5), first, 5), null, null, List.of());
+        assertThat(shortPage.getTotalPages()).isOne();
+        assertThat(shortPage.getPrevPageNumber()).isNull();
+        assertThat(shortPage.getSortMap().keySet()).containsExactly("title", "publishedAt");
+        var last = helper.get(new PageImpl<>(IntStream.rangeClosed(11, 20).boxed().toList(), first.withPage(1), 20),
+                null, null, List.of());
+        assertThat(last.getTotalPages()).isEqualTo(2);
+        assertThat(last.getPrevPageNumber()).isOne();
+        assertThat(helper.get(new PageImpl<>(List.of(), first.withPage(5), 21), null, null, List.of())
+                .getPrevPageNumber()).isEqualTo(3);
     }
 
     @Test

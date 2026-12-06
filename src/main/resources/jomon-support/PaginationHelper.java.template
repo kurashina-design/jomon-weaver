@@ -23,17 +23,13 @@ public class PaginationHelper<E,R> {
         pagination.setHasPrevious(page.hasPrevious());
         pagination.setHasNext(page.hasNext());
 
-        if (pagination.isHasPrevious()) {
-            pagination.setPrevPageNumber(pagination.getCurrentPageNumber() - 1);
+        int lastPageNumber = page.getTotalElements() == 0 ? 0 : page.getTotalPages();
+        if (lastPageNumber > 0 && pagination.getCurrentPageNumber() > 1) {
+            pagination.setPrevPageNumber(Math.min(lastPageNumber, pagination.getCurrentPageNumber() - 1));
         }
 
         if (pagination.isHasNext()) {
             pagination.setNextPageNumber(pagination.getCurrentPageNumber() + 1);
-        }
-
-        int lastPageNumber = (int) (pagination.getTotalElements() / pagination.getPerPage());
-        if (pagination.getCurrentPageNumber() > lastPageNumber) {
-            pagination.setPrevPageNumber(lastPageNumber);
         }
 
         if (ResponseFieldUtils.isNotEmpty(responseField)) {
@@ -44,7 +40,7 @@ public class PaginationHelper<E,R> {
         }
         pagination.setContent(contentList);
         return pagination;
-    };
+    }
 
     private CurrentNumberOfElementsMap getCurrentNumberOfElementsMap(long offset, int currentNumberOfElements, boolean empty) {
         CurrentNumberOfElementsMap currentNumberOfElementsMap = new CurrentNumberOfElementsMap();
@@ -59,7 +55,7 @@ public class PaginationHelper<E,R> {
     }
 
     private Map<String, Sort.Direction> getSortMap(Sort sort) {
-        Map<String, Sort.Direction> sortMap = new HashMap<>();
+        Map<String, Sort.Direction> sortMap = new LinkedHashMap<>();
         for (Sort.Order order : sort.toList()) {
             sortMap.put(order.getProperty(), order.getDirection());
         }

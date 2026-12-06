@@ -56,7 +56,7 @@ jq -e '
         .signature == "Publisher findByName(String name)"
         and .singleResultSource == "local" and .options.optional == false)
     and any(.entities[0].outputs[0].methods[];
-        .signature == "Optional<Publisher> findByNameAndCountry(String name, String country)"
+        .signature == "Optional<Publisher> findByCountryAndName(String country, String name)"
         and .singleResultSource == "global")
 ' "$reports/explain.json" >/dev/null
 grep -F 'Publisher findByName(String name)` — `SERVICE_FIND_BY` (single result: `local`)' "$reports/explain.md"

@@ -3,11 +3,11 @@ package example.library.service;
 import example.library.domain.CollectionShelf;
 import example.library.repository.CollectionShelfRepository;
 import example.library.resource.CollectionShelfResponse;
-import jp.kurashina.commons.dto.ResponseField;
-import jp.kurashina.commons.helper.PaginationHelper;
-import jp.kurashina.commons.resource.Pagination;
-import jp.kurashina.commons.util.CollectionUtils;
-import jp.kurashina.commons.util.ResponseFieldUtils;
+import example.library.support.CollectionUtils;
+import example.library.support.Pagination;
+import example.library.support.PaginationHelper;
+import example.library.support.ResponseField;
+import example.library.support.ResponseFieldUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -27,7 +27,7 @@ import java.util.List;
 public class CollectionShelfServiceImpl implements CollectionShelfService {
 
     private final CollectionShelfRepository collectionShelfRepository;
-    private final PaginationHelper<CollectionShelf, CollectionShelfResponse> paginationHelper;
+    private final PaginationHelper<CollectionShelf, CollectionShelfResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     @Transactional(readOnly = true)

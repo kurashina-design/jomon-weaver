@@ -56,9 +56,9 @@ final class ResponseGenerator {
         var constants = ignored.stream().map(ResponseGenerator::constant).toList();
 
         var imports = new TreeSet<>(List.of("com.fasterxml.jackson.annotation.JsonInclude", domainPackage + "." + entity,
-                "jp.kurashina.commons.dto.ResponseField", "jp.kurashina.commons.resource.AbstractEntityResponse",
-                "jp.kurashina.commons.util.BeanUtils", "jp.kurashina.commons.util.CollectionUtils",
-                "jp.kurashina.commons.util.ResponseFieldUtils", "lombok.Data", "lombok.EqualsAndHashCode",
+                SupportGenerator.packageFor(domainPackage) + ".ResponseField", SupportGenerator.packageFor(domainPackage) + ".AbstractEntityResponse",
+                SupportGenerator.packageFor(domainPackage) + ".BeanUtils", SupportGenerator.packageFor(domainPackage) + ".CollectionUtils",
+                SupportGenerator.packageFor(domainPackage) + ".ResponseFieldUtils", "lombok.Data", "lombok.EqualsAndHashCode",
                 "java.util.Collection", "java.util.Set"));
         var body = new ArrayList<>(List.of(
                 "private static final Set<String> IGNORE_PROPERTY_SET = Set.of(" + String.join(", ", constants) + ");",
@@ -126,7 +126,7 @@ final class ResponseGenerator {
         }
         if (!stringLists.isEmpty()) {
             imports.addAll(List.of("java.util.ArrayList", "java.util.List", "java.util.Arrays",
-                    "java.util.stream.Collectors", "jp.kurashina.commons.util.StringUtils"));
+                    "java.util.stream.Collectors", SupportGenerator.packageFor(domainPackage) + ".StringUtils"));
         }
         return new Output(Path.of(pkg.replace('.', '/'), name + ".java"),
                 render(path, entity, name, pkg, domainPackage, imports, constants, body));

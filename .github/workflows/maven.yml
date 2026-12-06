@@ -79,6 +79,10 @@ jobs:
           mv "$output/AuthorServiceImpl.java" "$RUNNER_TEMP/AuthorServiceImpl.java"
           cp "$output/ZineServiceImpl.java" "$output/PublisherServiceImpl.java"
           cp "$output/ZineServiceImpl.java" "$output/UnexpectedServiceImpl.java"
+          support=fixtures/repository/target/generated-sources/jomon/example/library/support
+          mv "$support/Pagination.java" "$RUNNER_TEMP/Pagination.java"
+          cp "$support/StringUtils.java" "$support/SortUtils.java"
+          cp "$support/StringUtils.java" "$support/UnexpectedHelper.java"
           log="$RUNNER_TEMP/jomon-service-check.log"
           if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.responses=true -Djomon.serviceImpl=true -Djomon.check=true >"$log" 2>&1; then
             echo "Check mode accepted modified Service output" >&2
@@ -93,6 +97,11 @@ jobs:
           grep -F 'missing: example/library/service/AuthorServiceImpl.java' "$log"
           grep -F 'changed: example/library/service/PublisherServiceImpl.java' "$log"
           grep -F 'unexpected: example/library/service/UnexpectedServiceImpl.java' "$log"
+          grep -F 'missing: example/library/support/Pagination.java' "$log"
+          grep -F 'changed: example/library/support/SortUtils.java' "$log"
+          grep -F 'unexpected: example/library/support/UnexpectedHelper.java' "$log"
           test ! -e "$output/AuthorService.java"
           cmp "$output/ZineService.java" "$output/PublisherService.java"
           test -f "$output/UnexpectedService.java"
+      - name: Run generated code with Spring Boot and H2
+        run: mvn -B -ntp -f fixtures/runtime/pom.xml clean test

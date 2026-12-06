@@ -102,6 +102,7 @@ public final class GenerateMojo extends AbstractMojo {
         if (planned.isEmpty()) {
             throw new IllegalArgumentException("No Java entity sources in " + input);
         }
+        SupportGenerator.addToPlan(planned, output);
         validateOutputPaths(output, planned.keySet());
         if (check) {
             checkOutput(output, planned);

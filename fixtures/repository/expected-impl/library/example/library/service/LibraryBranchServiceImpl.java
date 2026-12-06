@@ -3,9 +3,9 @@ package example.library.service;
 import example.library.domain.LibraryBranch;
 import example.library.repository.LibraryBranchRepository;
 import example.library.resource.LibraryBranchResponse;
-import jp.kurashina.commons.dto.ResponseField;
-import jp.kurashina.commons.helper.PaginationHelper;
-import jp.kurashina.commons.util.CollectionUtils;
+import example.library.support.CollectionUtils;
+import example.library.support.PaginationHelper;
+import example.library.support.ResponseField;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,7 +23,7 @@ import java.util.List;
 public class LibraryBranchServiceImpl implements LibraryBranchService {
 
     private final LibraryBranchRepository libraryBranchRepository;
-    private final PaginationHelper<LibraryBranch, LibraryBranchResponse> paginationHelper;
+    private final PaginationHelper<LibraryBranch, LibraryBranchResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     public String libraryName() {

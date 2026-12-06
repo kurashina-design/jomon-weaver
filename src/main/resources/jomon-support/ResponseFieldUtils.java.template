@@ -1,0 +1,27 @@
+package @PACKAGE@;
+
+
+import java.util.List;
+
+public class ResponseFieldUtils {
+
+    public static boolean isEmpty(ResponseField responseField) {
+        if (responseField == null) {
+            return true;
+        }
+        return responseField.isEmpty();
+    }
+
+    public static boolean isNotEmpty(ResponseField responseField) {
+        return !isEmpty(responseField);
+    }
+
+    public static ResponseField build(List<String> fieldList) {
+        if (CollectionUtils.isNotEmpty(fieldList)) {
+            return new ResponseField(fieldList);
+        }
+        return null;
+    }
+
+
+}

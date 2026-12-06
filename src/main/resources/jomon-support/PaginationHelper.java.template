@@ -1,0 +1,95 @@
+package @PACKAGE@;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
+
+import java.util.*;
+
+public class PaginationHelper<E,R> {
+
+    public Pagination<R> get(Page<E> page, String query, ResponseField responseField, List<R> contentList) {
+        Pagination<R> pagination = new Pagination<>();
+        pagination.setEmpty(page.isEmpty());
+        pagination.setTotalPages(page.getTotalPages());
+        pagination.setTotalElements(page.getTotalElements());
+        pagination.setCurrentPageNumber(page.getNumber() + 1);
+        pagination.setPerPage(page.getSize());
+        pagination.setOffset(page.getPageable().getOffset());
+        pagination.setSort(getSortStr(page.getSort()));
+        pagination.setSortAbs(getSortAbs(page.getSort()));
+        pagination.setSortMap(getSortMap(page.getSort()));
+        pagination.setCurrentNumberOfElements(page.getNumberOfElements());
+        pagination.setCurrentNumberOfElementsMap(getCurrentNumberOfElementsMap(pagination.getOffset(), pagination.getCurrentNumberOfElements(), pagination.isEmpty()));
+        pagination.setHasPrevious(page.hasPrevious());
+        pagination.setHasNext(page.hasNext());
+
+        if (pagination.isHasPrevious()) {
+            pagination.setPrevPageNumber(pagination.getCurrentPageNumber() - 1);
+        }
+
+        if (pagination.isHasNext()) {
+            pagination.setNextPageNumber(pagination.getCurrentPageNumber() + 1);
+        }
+
+        int lastPageNumber = (int) (pagination.getTotalElements() / pagination.getPerPage());
+        if (pagination.getCurrentPageNumber() > lastPageNumber) {
+            pagination.setPrevPageNumber(lastPageNumber);
+        }
+
+        if (ResponseFieldUtils.isNotEmpty(responseField)) {
+            pagination.setFields(responseField.getFieldList());
+        }
+        if (StringUtils.isNotEmpty(query)) {
+            pagination.setQ(query);
+        }
+        pagination.setContent(contentList);
+        return pagination;
+    };
+
+    private CurrentNumberOfElementsMap getCurrentNumberOfElementsMap(long offset, int currentNumberOfElements, boolean empty) {
+        CurrentNumberOfElementsMap currentNumberOfElementsMap = new CurrentNumberOfElementsMap();
+        if (empty) {
+            currentNumberOfElementsMap.setStart(0L);
+            currentNumberOfElementsMap.setEnd(0L);
+        } else {
+            currentNumberOfElementsMap.setStart(offset + 1);
+            currentNumberOfElementsMap.setEnd(offset + currentNumberOfElements);
+        }
+        return currentNumberOfElementsMap;
+    }
+
+    private Map<String, Sort.Direction> getSortMap(Sort sort) {
+        Map<String, Sort.Direction> sortMap = new HashMap<>();
+        for (Sort.Order order : sort.toList()) {
+            sortMap.put(order.getProperty(), order.getDirection());
+        }
+        return sortMap;
+    }
+
+    private String getSortStr(Sort sort) {
+        if (sort.isSorted()) {
+            StringJoiner joiner = new StringJoiner(",");
+            for (Sort.Order order : sort) {
+                if (order.isDescending()) {
+                    joiner.add("-" + order.getProperty());
+                } else {
+                    joiner.add(order.getProperty());
+                }
+            }
+            return joiner.toString();
+        }
+        return "";
+    }
+
+    private String getSortAbs(Sort sort) {
+        if (sort.isSorted()) {
+            StringJoiner joiner = new StringJoiner(",");
+            for (Sort.Order order : sort) {
+                joiner.add(order.getProperty());
+            }
+            return joiner.toString();
+        }
+        return "";
+    }
+
+}

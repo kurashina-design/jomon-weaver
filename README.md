@@ -22,7 +22,9 @@ Put metadata in either the Entity's `/* [REPOSITORY] {…} [/REPOSITORY] */` com
 
 ## Try the synthetic fixture
 
-Use `-Djomon.services=true`, `-Djomon.responses=true`, and `-Djomon.serviceImpl=true` to add the respective layers to Repository generation. Use the same flags in check mode. Generated Responses and implementations use the JPA static metamodel produced by Hibernate's annotation processor. The synthetic fixture generates the Response classes and provides compile-only commons types in `fixtures/repository/compile-stubs`.
+Use `-Djomon.services=true`, `-Djomon.responses=true`, and `-Djomon.serviceImpl=true` to add the respective layers to Repository generation. Generated Responses and implementations use the JPA static metamodel produced by Hibernate's annotation processor.
+
+The plugin generates the helpers used by the selected layers in `<root>.support`, where `<root>` is the Entity package without its final `.domain` segment. Entities under the same root share one set of helper sources. Check mode checks helpers alongside the layer sources. Use the same flags for generation and check mode.
 
 Use JDK 21 and Maven 3.9.9. From the repository root:
 

@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
-import jp.kurashina.commons.helper.PaginationHelper;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -38,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
         })
 class GeneratedLibraryRuntimeTest {
     @SpringBootApplication(scanBasePackages = "example.library.service")
-    @Import(PaginationHelper.class)
     static class LibraryApplication {}
 
     public static class SqlCapture implements StatementInspector {
@@ -108,6 +105,16 @@ class GeneratedLibraryRuntimeTest {
         assertThat(result).extracting(BookResponse::getId).containsExactly(1L, 2L);
         var byTitle = books.findAllByAuthorId(10L, "tan", List.of("id"), List.of("id"));
         assertThat(byTitle).extracting(BookResponse::getId).containsExactly(3L);
+    }
+
+    @Test
+    void copiesOnlySelectedPropertiesAndParsesACommaSeparatedField() {
+        var result = books.findByAuthorId(20L, List.of("genre", "author.name"));
+        assertThat(result.getTitle()).isNull();
+        assertThat(result.getGenre()).containsExactly("history");
+        assertThat(result.getAuthor().getName()).isEqualTo("Solo Author");
+        assertThat(result.getAuthor().getId()).isNull();
+        assertThat(result.getPublisher()).isNull();
     }
 
     @Test

@@ -236,14 +236,14 @@ final class ServiceImplGenerator {
         String name = entity + (truth(metadata.path("SHARED_SERVICE")) ? "SharedService" : "Service");
         String servicePackage = pkg.replace("domain", "service");
         var imports = new TreeSet<>(List.of(pkg + "." + entity, pkg.replace("domain", "repository") + "." + entity + "Repository",
-                pkg.replace("domain", "resource") + "." + response, "jp.kurashina.commons.helper.PaginationHelper",
-                "jp.kurashina.commons.dto.ResponseField", "jp.kurashina.commons.util.CollectionUtils",
+                pkg.replace("domain", "resource") + "." + response, SupportGenerator.packageFor(pkg) + ".PaginationHelper",
+                SupportGenerator.packageFor(pkg) + ".ResponseField", SupportGenerator.packageFor(pkg) + ".CollectionUtils",
                 "java.util.ArrayList", "java.util.Collection", "java.util.List", "lombok.RequiredArgsConstructor",
                 "lombok.extern.slf4j.Slf4j", "org.springframework.stereotype.Service",
                 "org.springframework.transaction.annotation.Transactional"));
-        var symbols = Map.of("Optional<", "java.util.Optional", "ResponseFieldUtils.", "jp.kurashina.commons.util.ResponseFieldUtils",
-                "SortUtils.", "jp.kurashina.commons.util.SortUtils", "Sort sort", "org.springframework.data.domain.Sort",
-                "Pagination<", "jp.kurashina.commons.resource.Pagination", "Pageable pageable", "org.springframework.data.domain.Pageable",
+        var symbols = Map.of("Optional<", "java.util.Optional", "ResponseFieldUtils.", SupportGenerator.packageFor(pkg) + ".ResponseFieldUtils",
+                "SortUtils.", SupportGenerator.packageFor(pkg) + ".SortUtils", "Sort sort", "org.springframework.data.domain.Sort",
+                "Pagination<", SupportGenerator.packageFor(pkg) + ".Pagination", "Pageable pageable", "org.springframework.data.domain.Pageable",
                 "Page<", "org.springframework.data.domain.Page", "new PageImpl<", "org.springframework.data.domain.PageImpl");
         String content = String.join("\n", body);
         symbols.forEach((symbol, imported) -> { if (content.contains(symbol)) imports.add(imported); });
@@ -256,7 +256,7 @@ final class ServiceImplGenerator {
         }
         Path insertion = path.resolveSibling(entity + "ServiceImpl.txt");
         String manual = Files.exists(insertion) ? Files.readString(insertion) : null;
-        if (manual != null && manual.contains("BeanUtils")) imports.add("jp.kurashina.commons.util.BeanUtils");
+        if (manual != null && manual.contains("BeanUtils")) imports.add(SupportGenerator.packageFor(pkg) + ".BeanUtils");
         var out = new StringBuilder("package ").append(servicePackage).append(";\n\n");
         imports.stream().filter(value -> !value.startsWith("java.")).forEach(value -> out.append("import ").append(value).append(";\n"));
         out.append('\n');
@@ -266,7 +266,7 @@ final class ServiceImplGenerator {
                 .append(name).append("Impl implements ").append(name).append(" {\n\n")
                 .append("    private final ").append(entity).append("Repository ").append(repo).append(";\n")
                 .append("    private final PaginationHelper<").append(entity).append(", ").append(response)
-                .append("> paginationHelper;\n");
+                .append("> paginationHelper = new PaginationHelper<>();\n");
         if (manual != null) {
             out.append('\n');
             if (!manual.isEmpty()) {

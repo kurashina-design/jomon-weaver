@@ -228,7 +228,7 @@ final class ServiceGenerator {
         var knownTypes = new LinkedHashMap<>(Map.of(
                 "List", "java.util.List", "Collection", "java.util.Collection", "Optional", "java.util.Optional",
                 "Sort", "org.springframework.data.domain.Sort", "Pageable", "org.springframework.data.domain.Pageable",
-                "Pagination", "jp.kurashina.commons.resource.Pagination"));
+                "Pagination", SupportGenerator.packageFor(domainPackage) + ".Pagination"));
         knownTypes.put(entity, domainPackage + "." + entity);
         knownTypes.put(response, base + ".resource." + response);
         entityImports.stream().filter(value -> value.startsWith("java.") && !value.endsWith(".*"))

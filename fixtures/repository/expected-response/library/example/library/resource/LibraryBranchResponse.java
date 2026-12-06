@@ -2,11 +2,11 @@ package example.library.resource;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import example.library.domain.LibraryBranch;
-import jp.kurashina.commons.dto.ResponseField;
-import jp.kurashina.commons.resource.AbstractEntityResponse;
-import jp.kurashina.commons.util.BeanUtils;
-import jp.kurashina.commons.util.CollectionUtils;
-import jp.kurashina.commons.util.ResponseFieldUtils;
+import example.library.support.AbstractEntityResponse;
+import example.library.support.BeanUtils;
+import example.library.support.CollectionUtils;
+import example.library.support.ResponseField;
+import example.library.support.ResponseFieldUtils;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 

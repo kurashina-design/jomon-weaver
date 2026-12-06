@@ -1,0 +1,88 @@
+package @PACKAGE@;
+
+import lombok.Getter;
+
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.*;
+
+
+public class ResponseField implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = -8594377996552366427L;
+
+    private ResponseField() {}
+
+    public ResponseField(List<String> fieldList) {
+        if (CollectionUtils.isNotEmpty(fieldList)) {
+            for (String field : fieldList) {
+                if (!field.contains(".")) {
+                    addField(field);
+                    addRootField(field);
+                } else {
+                    String[] splitFields = getSplitFields(field);
+                    addNestedField(splitFields[0], splitFields[1]);
+                    addField(splitFields[0]);
+                }
+            }
+            this.fieldList = fieldList;
+        }
+    }
+
+    private Set<String> fields = new HashSet<>();
+    @Getter
+    private Set<String> rootFields = new HashSet<>();
+    private Map<String, ResponseField> nestedFields = new HashMap<>();
+    @Getter
+    private List<String> fieldList = new ArrayList<>();
+
+    private String[] getSplitFields(String field) {
+        int index = field.indexOf(".");
+        String[] splitFields = new String[2];
+        splitFields[0] = field.substring(0, index);
+        splitFields[1] = field.substring((index + 1));
+        return splitFields;
+    }
+
+    private void addNestedField(String fieldKey, String field) {
+        ResponseField resourceField = this.nestedFields.get(fieldKey);
+        if (resourceField == null) {
+            resourceField = new ResponseField();
+            this.nestedFields.put(fieldKey, resourceField);
+        }
+        if (!field.contains(".")) {
+            resourceField.addField(field);
+            resourceField.addRootField(field);
+        } else {
+            String[] splitFields = getSplitFields(field);
+            resourceField.addNestedField(splitFields[0], splitFields[1]);
+            resourceField.addField(splitFields[0]);
+        }
+    }
+
+    public ResponseField getNestedField(String fieldKey) {
+        return nestedFields.get(fieldKey);
+    }
+
+    public Set<String> getNestedFieldKeySet() {
+        return this.nestedFields.keySet();
+    }
+
+    private void addField(String field) {
+        this.fields.add(field);
+    }
+
+    private void addRootField(String rootField) {
+        this.rootFields.add(rootField);
+    }
+
+    public boolean isEmpty() {
+        return fields.isEmpty() && nestedFields.isEmpty();
+    }
+
+    public boolean containsAll(String... args) {
+        if (CollectionUtils.isEmpty(this.fields)) return false;
+        return this.fields.containsAll(Arrays.asList(args));
+    }
+}

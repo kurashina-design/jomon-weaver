@@ -1,0 +1,14 @@
+package @PACKAGE@;
+
+import java.util.List;
+import org.springframework.data.domain.Sort;
+
+public final class SortUtils {
+    private SortUtils() {}
+
+    public static Sort getSort(List<String> fields) {
+        if (CollectionUtils.isEmpty(fields)) return null;
+        return Sort.by(fields.stream().map(field -> field != null && field.startsWith("-")
+                ? Sort.Order.desc(field.substring(1)) : Sort.Order.asc(field)).toList());
+    }
+}

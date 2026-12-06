@@ -1,0 +1,15 @@
+package @PACKAGE@;
+
+import java.util.Collection;
+
+public final class CollectionUtils {
+    private CollectionUtils() {}
+
+    public static boolean isEmpty(Collection<?> values) {
+        return values == null || values.isEmpty();
+    }
+
+    public static boolean isNotEmpty(Collection<?> values) {
+        return !isEmpty(values);
+    }
+}

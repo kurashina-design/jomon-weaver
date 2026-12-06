@@ -3,12 +3,12 @@ package example.library.service;
 import example.library.domain.Book;
 import example.library.repository.BookRepository;
 import example.library.resource.BookResponse;
-import jp.kurashina.commons.dto.ResponseField;
-import jp.kurashina.commons.helper.PaginationHelper;
-import jp.kurashina.commons.resource.Pagination;
-import jp.kurashina.commons.util.CollectionUtils;
-import jp.kurashina.commons.util.ResponseFieldUtils;
-import jp.kurashina.commons.util.SortUtils;
+import example.library.support.CollectionUtils;
+import example.library.support.Pagination;
+import example.library.support.PaginationHelper;
+import example.library.support.ResponseField;
+import example.library.support.ResponseFieldUtils;
+import example.library.support.SortUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -32,7 +32,7 @@ import static example.library.domain.Book_.*;
 public class BookServiceImpl implements BookService {
 
     private final BookRepository bookRepository;
-    private final PaginationHelper<Book, BookResponse> paginationHelper;
+    private final PaginationHelper<Book, BookResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     @Transactional(readOnly = true)

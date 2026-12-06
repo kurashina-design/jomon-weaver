@@ -3,10 +3,10 @@ package example.library.service;
 import example.library.domain.Publisher;
 import example.library.repository.PublisherRepository;
 import example.library.resource.PublisherResponse;
-import jp.kurashina.commons.dto.ResponseField;
-import jp.kurashina.commons.helper.PaginationHelper;
-import jp.kurashina.commons.util.CollectionUtils;
-import jp.kurashina.commons.util.ResponseFieldUtils;
+import example.library.support.CollectionUtils;
+import example.library.support.PaginationHelper;
+import example.library.support.ResponseField;
+import example.library.support.ResponseFieldUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,7 +25,7 @@ import java.util.Optional;
 public class PublisherServiceImpl implements PublisherService {
 
     private final PublisherRepository publisherRepository;
-    private final PaginationHelper<Publisher, PublisherResponse> paginationHelper;
+    private final PaginationHelper<Publisher, PublisherResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     @Transactional(readOnly = true)

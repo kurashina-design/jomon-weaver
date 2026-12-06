@@ -2,7 +2,7 @@ package example.library.service;
 
 import example.library.domain.Book;
 import example.library.resource.BookResponse;
-import jp.kurashina.commons.resource.Pagination;
+import example.library.support.Pagination;
 import org.springframework.data.domain.Pageable;
 
 import java.util.Collection;

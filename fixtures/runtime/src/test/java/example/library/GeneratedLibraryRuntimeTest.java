@@ -242,8 +242,10 @@ class GeneratedLibraryRuntimeTest {
         assertThat(books.findByAuthorId(99L, List.of("title", "author"))).isNull();
         assertThat(authors.findWithBooksById(20L)).isNotNull();
         assertThat(authors.findWithBooksById(99L)).isNull();
-        assertThat(publishers.findByNameAndRetiredAtIsNull("Library Press")).isPresent();
-        assertThat(publishers.findByNameAndRetiredAtIsNull("Unknown")).isEmpty();
+        assertThat(publishers.findByNameAndRetiredAtIsNull("Library Press")).isNotNull();
+        assertThat(publishers.findByNameAndRetiredAtIsNull("Unknown")).isNull();
+        assertThat(publishers.findByName("Library Press")).isNotNull();
+        assertThat(publishers.findByName("Unknown")).isNull();
         assertThat(publishers.findByCountryNotAndRetiredAtIsNotNull("Unknown")).isNull();
     }
 

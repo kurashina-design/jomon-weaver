@@ -1,5 +1,7 @@
 package jp.kurashina.jomon;
 
+import com.fasterxml.jackson.databind.JsonNode;
+
 enum SingleResult {
     ENTITY, OPTIONAL;
 
@@ -12,8 +14,20 @@ enum SingleResult {
         };
     }
 
-    String repositoryType(String entity, boolean alreadyOptional) {
-        return this == OPTIONAL || alreadyOptional ? "Optional<" + entity + ">" : entity;
+    record Decision(SingleResult result, boolean local) {
+        String source() {
+            return local ? "local" : "global";
+        }
+    }
+
+    Decision resolve(JsonNode instruction) {
+        var override = instruction.path("optional");
+        return override.isBoolean() ? new Decision(override.booleanValue() ? OPTIONAL : ENTITY, true)
+                : new Decision(this, false);
+    }
+
+    String repositoryType(String entity) {
+        return this == OPTIONAL ? "Optional<" + entity + ">" : entity;
     }
 
     String unwrap(String expression) {

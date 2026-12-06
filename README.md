@@ -67,15 +67,17 @@ The plugin generates only the helpers used by the selected layers in `<root>.sup
 
 ## Choose the Repository return type for single results
 
-Omit `<singleResult>` or set `<singleResult>entity</singleResult>` to return the Entity from generated single-result Repository queries. Existing metadata with `optional: true` keeps its Optional return type. Use `<singleResult>optional</singleResult>` to return `Optional<Entity>` from generated single-result queries. Maven's `-Djomon.singleResult=optional` overrides the POM for a run.
+Omit `<singleResult>` or set `<singleResult>entity</singleResult>` to return the Entity from generated single-result Repository queries by default. Set `<singleResult>optional</singleResult>` for an `Optional<Entity>` default. Maven's `-Djomon.singleResult=optional` overrides the POM for a run.
 
-Service signatures are stable across the settings. Service methods that return an Entity or Response return `null` when no row matches. A Service method already declared as Optional through the metadata still returns `Optional.empty()`. Methods supplied by Spring Data or inserted from your own source keep their declared types.
+A single-Entity lookup instruction can override the default with the JSON boolean `"optional": true` or `"optional": false`. The method-level setting takes precedence, so `"optional": false` still returns the Entity when the project uses `<singleResult>optional</singleResult>`. Omit the key to use the global setting. The key is supported by `FIND_BY`, `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY`, `FIND_ONE_BY`, and `FIND_FIRST_BY`.
+
+Service signatures are the same in all configurations. Service methods returning an Entity or Response return `null` when no row matches. Methods supplied by Spring Data or inserted from your own source keep their declared types.
 
 ## Explain generation
 
 Run `mvn jomon:explain` to list the generated method signatures and the metadata instructions that produced them. Add `-Djomon.entity=Book` to show only one Entity. The report uses the same `layers`, `singleResult`, and `jomon.extendedQueries` settings as generation.
 
-The goal prints Markdown and writes `target/jomon/explain/explain.md` and `target/jomon/explain/explain.json` (under the Maven build directory if customized). JSON schema version 1 includes the effective settings and each Entity's layer outputs, method signatures, metadata keys, and options. The goal does not modify generated Java, and check mode ignores the reports.
+The goal prints Markdown and writes `target/jomon/explain/explain.md` and `target/jomon/explain/explain.json` (under the Maven build directory if customized). JSON schema version 1 includes the effective settings and each Entity's layer outputs, method signatures, metadata keys, and options. For each single-Entity Repository lookup, `singleResultSource` says whether `global` or `local` determined its return type. The goal does not modify generated Java, and check mode ignores the reports.
 
 ## Try the synthetic fixture
 

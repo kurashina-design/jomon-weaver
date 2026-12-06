@@ -90,8 +90,7 @@ final class ServiceGenerator {
                     if (filter.argument()) args.add(types.get(field) + " " + field);
                 }
             }
-            String type = truth(instruction.path("optional")) ? "Optional<" + entity + ">" : entity;
-            explain(methods, "SERVICE_FIND_ONE_BY", type + " findBy" + String.join("And", suffix) + "(" + String.join(", ", args) + ");",
+            explain(methods, "SERVICE_FIND_ONE_BY", entity + " findBy" + String.join("And", suffix) + "(" + String.join(", ", args) + ");",
                     "'v2_extension': 'SERVICE_FIND_ONE_BY', " + commentText(readOptions(instruction, path)));
         }
         for (var instruction : instructions(metadata, "SERVICE_FIND_ALL", path)) {

@@ -207,7 +207,7 @@ public final class RepositoryGenerator {
                     queries.metadata()));
         }
         var implementation = serviceImpl ? Optional.of(ServiceImplGenerator.generate(path, domainPackage, name, idName,
-                fieldTypes, relations, parsed.imports(), queries.metadata(), singleResult)) : Optional.<ServiceImplGenerator.Output>empty();
+                fieldTypes, relations, parsed.imports(), queries.metadata(), singleResult, queries.methods())) : Optional.<ServiceImplGenerator.Output>empty();
         return new GeneratedRepository(relativePath, source, queries.warnings(), domainPackage,
                 parsed.declarationLine(), ServiceGenerator.truth(queries.metadata().path("SHARED_SERVICE")),
                 queries.methods().stream().map(RepositoryQueries.QueryMethod::explanation).toList(), service, response, implementation);

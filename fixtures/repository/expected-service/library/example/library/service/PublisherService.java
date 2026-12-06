@@ -4,7 +4,6 @@ import example.library.domain.Publisher;
 import example.library.resource.PublisherResponse;
 
 import java.util.List;
-import java.util.Optional;
 
 
 public interface PublisherService {
@@ -21,7 +20,7 @@ public interface PublisherService {
 
     Publisher findById(Long id);
 
-    Optional<Publisher> findByNameAndRetiredAtIsNull(String name);
+    Publisher findByNameAndRetiredAtIsNull(String name);
 
     Publisher findByCountryNotAndRetiredAtIsNotNull(String country);
 

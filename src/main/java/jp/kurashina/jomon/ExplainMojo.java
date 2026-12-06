@@ -99,6 +99,9 @@ public final class ExplainMojo extends GenerationMojo {
         for (var method : methods) {
             var item = list.addObject().put("signature", method.declaration());
             item.put("metadataKey", method.metadataKey());
+            if (method.singleResult() != null) {
+                item.put("singleResultSource", method.singleResult().source());
+            }
             item.set("options", method.options());
         }
     }
@@ -116,6 +119,9 @@ public final class ExplainMojo extends GenerationMojo {
                     text.append("- `").append(method.path("signature").asText()).append("` — ")
                             .append(method.path("metadataKey").isNull() ? "built-in"
                                     : "`" + method.path("metadataKey").asText() + "`");
+                    if (method.has("singleResultSource")) {
+                        text.append(" (single result: `").append(method.path("singleResultSource").asText()).append("`)");
+                    }
                     if (!method.path("options").isEmpty()) {
                         text.append("\n  - Options: `").append(method.path("options")).append("`");
                     }

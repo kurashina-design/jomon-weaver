@@ -31,17 +31,27 @@ final class ServiceImplGenerator {
     private final Map<String, String> types;
     private final List<Graph> graphs;
     private final SingleResult singleResult;
+    private final Map<String, SingleResult> repositoryResults;
     private final List<ExplainedMethod> explained = new ArrayList<>();
     private String metadataKey;
     private JsonNode instruction;
     private final List<String> body = new ArrayList<>();
 
-    private ServiceImplGenerator(String entity, String id, Map<String, String> types, List<Graph> graphs, SingleResult singleResult) {
+    private ServiceImplGenerator(String entity, String id, Map<String, String> types, List<Graph> graphs, SingleResult singleResult,
+                                 List<RepositoryQueries.QueryMethod> queries) {
         this.entity = entity;
         this.id = id;
         this.types = types;
         this.graphs = graphs;
         this.singleResult = singleResult;
+        repositoryResults = new java.util.HashMap<>();
+        for (var query : queries) {
+            var method = query.explanation();
+            if (method.singleResult() != null) {
+                String declaration = method.declaration();
+                repositoryResults.put(declaration.substring(declaration.indexOf(' ') + 1), method.singleResult().result());
+            }
+        }
         instance = Character.toLowerCase(entity.charAt(0)) + entity.substring(1);
         repo = instance + "Repository";
         response = entity + "Response";
@@ -50,10 +60,11 @@ final class ServiceImplGenerator {
     }
 
     static Output generate(Path path, String pkg, String entity, String id, Map<String, String> types,
-                           Map<String, String> relations, List<String> imports, JsonNode metadata, SingleResult singleResult) throws IOException {
+                           Map<String, String> relations, List<String> imports, JsonNode metadata, SingleResult singleResult,
+                           List<RepositoryQueries.QueryMethod> queries) throws IOException {
         var graphs = RepositoryGraphs.parse(metadata.path("ENTITY_GRAPH_FIELDS"), metadata.path("PLURALITY"),
                 types, relations, path);
-        var generator = new ServiceImplGenerator(entity, id, types, graphs, singleResult);
+        var generator = new ServiceImplGenerator(entity, id, types, graphs, singleResult, queries);
         generator.methods(metadata, path);
         return generator.render(path, pkg, imports, metadata);
     }
@@ -84,7 +95,7 @@ final class ServiceImplGenerator {
                         metadataKey, instruction));
                 add("", "@Override", "@Transactional(readOnly = true)",
                         "public " + entity + " " + name + "(" + types.get(id) + " " + id + "){",
-                        "    return " + singleResult.unwrap(call(name, id)) + ";", "}");
+                        "    return " + singleCall(name, id, types.get(id) + " " + id) + ";", "}");
             }
         }
         for (var instruction : unique(instructions(metadata, "SERVICE_FIND_BY", path))) {
@@ -126,7 +137,7 @@ final class ServiceImplGenerator {
         String args = fields.stream().map(field -> types.get(field) + " " + field).collect(Collectors.joining(", "));
         String values = String.join(", ", fields);
         String fallback = fields.equals(List.of("id")) ? call("findById", "id") + ".orElse(null)"
-                : singleResult.unwrap(call("find" + suffix, values));
+                : singleCall("find" + suffix, values, args);
         start(entity + " find" + suffix + "(" + args + ")", true, true);
         add("    return " + fallback + ";", "}");
         start(response + " find" + suffix + "(" + args + ", List<String> fieldList)", true, true);
@@ -134,7 +145,7 @@ final class ServiceImplGenerator {
         if (graphs.isEmpty()) add("    " + entity + " " + instance + " = " + fallback + ";");
         else {
             add("    " + entity + " " + instance + ";");
-            graphSelection(instance, "find", suffix, values, fallback, false);
+            graphSelection(instance, "find", suffix, values, fallback, false, args);
         }
         add("    if (" + instance + " != null) {", "        return new " + response + "(" + instance + ", responseField);",
                 "    }", "    return null;", "}");
@@ -156,12 +167,9 @@ final class ServiceImplGenerator {
         }
         if (suffix.isEmpty()) return;
         String method = "findBy" + String.join("And", suffix);
-        boolean optional = truth(instruction.path("optional"));
-        String result = optional ? "Optional<" + entity + ">" : entity;
         String arguments = names.stream().map(field -> types.get(field) + " " + field).collect(Collectors.joining(", "));
-        start(result + " " + method + "(" + arguments + ")", true, true);
-        String call = call(method, String.join(", ", names));
-        add("    return " + (optional ? call : singleResult.unwrap(call)) + ";", "}");
+        start(entity + " " + method + "(" + arguments + ")", true, true);
+        add("    return " + singleCall(method, String.join(", ", names), arguments) + ";", "}");
     }
 
     private void listQuery(JsonNode metadata, JsonNode instruction, boolean membership) {
@@ -199,7 +207,7 @@ final class ServiceImplGenerator {
         if (graphs.isEmpty()) add("    List<" + entity + "> " + list + " = " + fallback + ";");
         else {
             add("    List<" + entity + "> " + list + (membership ? ";" : " = null;"));
-            graphSelection(list, "findAll", suffix, values, fallback, false);
+            graphSelection(list, "findAll", suffix, values, fallback, false, null);
         }
         add("    return " + resourceList + "(" + list + ", responseField);", "}");
     }
@@ -240,7 +248,7 @@ final class ServiceImplGenerator {
                             + call("fetchPageOf" + upperFirst(plural(id)) + suffix, String.join(", ", arguments)) + ";");
             String reloadSuffix = "By" + upperFirst(id) + "In";
             String reload = pageOf + ".getContent(), sort";
-            graphSelection(list, "findAll", reloadSuffix, reload, call("findAll" + reloadSuffix, reload), true);
+            graphSelection(list, "findAll", reloadSuffix, reload, call("findAll" + reloadSuffix, reload), true, null);
             add("    Page<" + entity + "> page = new PageImpl<>(" + list + ", pageable, " + pageOf + ".getTotalElements());",
                     "    return paginationHelper.get(page, " + query + ", responseField, " + resourceList
                             + "(" + list + ", responseField));", "}");
@@ -248,14 +256,15 @@ final class ServiceImplGenerator {
     }
 
     private void graphSelection(String variable, String prefix, String suffix, String arguments, String fallback,
-                                boolean pagination) {
+                                boolean pagination, String singleResultParameters) {
         add("    if (ResponseFieldUtils.isNotEmpty(responseField)) {");
         boolean first = true;
         for (var graph : graphs) {
             String dependency = pagination ? graph.paginationDependency() : graph.dependencies();
             if (dependency == null) break;
-            String query = call(prefix + graph.withName() + suffix, arguments);
-            if (prefix.equals("find")) query = singleResult.unwrap(query);
+            String method = prefix + graph.withName() + suffix;
+            String query = singleResultParameters == null ? call(method, arguments)
+                    : singleCall(method, arguments, singleResultParameters);
             add("        " + (first ? "if" : "} else if") + " (responseField.containsAll(" + dependency + ")) {",
                     "            " + variable + " = " + query + ";");
             first = false;
@@ -326,6 +335,12 @@ final class ServiceImplGenerator {
 
     private void responseField() {
         add("    ResponseField responseField = ResponseFieldUtils.build(fieldList);");
+    }
+
+    private String singleCall(String method, String arguments, String parameters) {
+        var result = repositoryResults.getOrDefault(method + "(" + parameters + ")",
+                singleResult.resolve(instruction).result());
+        return result.unwrap(call(method, arguments));
     }
 
     private String call(String method, String arguments) {

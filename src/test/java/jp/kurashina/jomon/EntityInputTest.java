@@ -87,6 +87,39 @@ class EntityInputTest {
         }
     }
 
+    @Test
+    void reportsOptionalOnListAndPaginationAtTheKeyLine() throws Exception {
+        Path source = entity("");
+        Path json = directory.resolve("Book.json");
+        for (String key : List.of("FIND_ALL", "SERVICE_PAGINATION")) {
+            Files.writeString(json, """
+                    {
+                        "%s": [{
+                            "optional": true
+                        }]
+                    }
+                    """.formatted(key));
+            var error = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source));
+            assertTrue(error.getMessage().startsWith(json + ":3: /" + key + "/0/optional: "), error::getMessage);
+            assertTrue(error.getMessage().contains("remove 'optional'"), error::getMessage);
+        }
+    }
+
+    @Test
+    void reportsNonBooleanOptionalInTheEntityComment() throws Exception {
+        Path source = entity("""
+                /* [REPOSITORY] {
+                    "SERVICE_FIND_BY": [{
+                        "by_fields": ["id"],
+                        "optional": "false"
+                    }]
+                } [/REPOSITORY] */
+                """);
+        var error = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source));
+        assertTrue(error.getMessage().startsWith(source + ":8: /SERVICE_FIND_BY/0/optional: "), error::getMessage);
+        assertTrue(error.getMessage().contains("Use a JSON boolean or remove the key"), error::getMessage);
+    }
+
     private Path entity(String member) throws Exception {
         Path source = directory.resolve("Book.java");
         Files.writeString(source, """

@@ -137,7 +137,7 @@ final class RepositoryQueries {
             }
             throw new IllegalArgumentException(metadataPath + ":" + line + ": " + message, error);
         }
-        validateLegacyInputs(metadataPath, firstLine, json, fieldTypes);
+        validateInstructionOptions(metadataPath, firstLine, json, fieldTypes);
         if ((comment && matcher.find()) || metadata == null || !metadata.isObject()) {
             throw new IllegalArgumentException(metadataPath + ":" + firstLine + ": expected one repository metadata object.");
         }
@@ -208,7 +208,23 @@ final class RepositoryQueries {
         addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, false, warnings, singleResult);
         addFindBy(methods, metadata, entity, fieldTypes, selectGraphs, path, true, warnings, singleResult);
         addDerived(methods, metadata.path(FIND_ONE), FIND_ONE, "findBy", entity, true, fieldTypes, path, singleResult);
-        var result = new ArrayList<>(methods.values());
+        var extensions = new TreeMap<String, QueryMethod>();
+        if (extendedQueries) {
+            addDerived(extensions, metadata.path("EXISTS_BY"), "EXISTS_BY", "existsBy", "boolean", false, fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("COUNT_BY"), "COUNT_BY", "countBy", "long", false, fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("DELETE_BY"), "DELETE_BY", "deleteBy", "long", false, fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("FIND_ONE_BY"), "FIND_ONE_BY", "findBy", entity, true, fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("FIND_FIRST_BY"), "FIND_FIRST_BY", "findFirstBy", entity, true,
+                    fieldTypes, path, singleResult);
+            addDerived(extensions, metadata.path("MAX"), "MAX", "findMax", entity, false, fieldTypes, path, singleResult);
+            for (var entry : extensions.entrySet()) {
+                if (methods.containsKey(entry.getKey())) {
+                    mergeSingleResult(methods, entry.getKey(), entry.getValue(), path);
+                }
+            }
+        }
+        var result = new ArrayList<>(methods.values().stream()
+                .sorted(java.util.Comparator.comparing(method -> method.explanation().signature())).toList());
         var lists = new OrderedMethods();
         addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, false);
         addFindAll(lists, metadata, entity, fieldTypes, selectGraphs, path, true);
@@ -220,21 +236,10 @@ final class RepositoryQueries {
         var pages = RepositoryPagination.render(metadata, entity, id, fieldTypes, graphs, path, membership);
         result.addAll(membership.rendered());
         result.addAll(pages);
-        if (extendedQueries) {
-            var extensions = new TreeMap<String, QueryMethod>();
-            addDerived(extensions, metadata.path("EXISTS_BY"), "EXISTS_BY", "existsBy", "boolean", false, fieldTypes, path, singleResult);
-            addDerived(extensions, metadata.path("COUNT_BY"), "COUNT_BY", "countBy", "long", false, fieldTypes, path, singleResult);
-            addDerived(extensions, metadata.path("DELETE_BY"), "DELETE_BY", "deleteBy", "long", false, fieldTypes, path, singleResult);
-            addDerived(extensions, metadata.path("FIND_ONE_BY"), "FIND_ONE_BY", "findBy", entity, true, fieldTypes, path, singleResult);
-            addDerived(extensions, metadata.path("FIND_FIRST_BY"), "FIND_FIRST_BY", "findFirstBy", entity, true,
-                    fieldTypes, path, singleResult);
-            addDerived(extensions, metadata.path("MAX"), "MAX", "findMax", entity, false, fieldTypes, path, singleResult);
-            extensions.values().forEach(value -> {
-                if (result.stream().noneMatch(existing -> existing.source().equals(value.source()))) {
-                    result.add(value);
-                }
-            });
-        }
+        extensions.entrySet().stream().filter(entry -> !methods.containsKey(entry.getKey()))
+                .map(Map.Entry::getValue).sorted(java.util.Comparator.comparing(method -> method.explanation().signature()))
+                .filter(value -> result.stream().noneMatch(existing -> existing.source().equals(value.source())))
+                .forEach(result::add);
         return new Queries(List.copyOf(result), List.copyOf(warnings), metadata);
     }
 
@@ -244,7 +249,7 @@ final class RepositoryQueries {
         String key = service ? "SERVICE_FIND_BY" : "FIND_BY";
         for (JsonNode instruction : instructions(metadata, key, path)) {
             var options = readOptions(instruction, path);
-            validateOptions(options, Set.of("by_fields", "is_nulls", "entity_graphs"), List.of(), path);
+            validateOptions(options, Set.of("by_fields", "is_nulls", "entity_graphs", "optional"), List.of(), path);
             List<String> fields = optionalFields(instruction, "by_fields", fieldTypes, path).stream().sorted().toList();
             if (fields.isEmpty()) {
                 throw new IllegalArgumentException("Expected " + key + " with nonempty by_fields: " + path);
@@ -260,21 +265,21 @@ final class RepositoryQueries {
                     .collect(Collectors.joining(" AND "));
             String query = "SELECT a FROM " + entity + " a WHERE " + where;
             var setting = instruction.path("entity_graphs");
+            var decision = singleResult.resolve(instruction);
             if (!graphOnly(setting) && !fields.equals(List.of("id"))) {
                 var plain = new LinkedHashMap<>(options);
                 if (service) {
                     plain.putIfAbsent("entity_graphs", "False");
                 }
                 plain.put("entity_graph_collection", "None");
-                String signature = singleResult.repositoryType(entity, false) + " findBy" + suffix + "(" + arguments + ");";
-                methods.putIfAbsent(signature, method(key, commentText(plain), null, query, signature));
+                addSingleResult(methods, key, entity, "findBy" + suffix, arguments, commentText(plain), null, query, decision, path);
             }
             for (Graph graph : selectGraphs.resolve(setting)) {
                 var comment = new LinkedHashMap<>(options);
                 comment.put("entity_graphs", "True");
                 comment.put("entity_graph_collection", graph.metadata());
-                String signature = singleResult.repositoryType(entity, false) + " find" + graph.withName() + "By" + suffix + "(" + arguments + ");";
-                methods.putIfAbsent(signature, method(key, commentText(comment), graph, query, signature));
+                addSingleResult(methods, key, entity, "find" + graph.withName() + "By" + suffix, arguments,
+                        commentText(comment), graph, query, decision, path);
             }
         }
     }
@@ -424,10 +429,13 @@ final class RepositoryQueries {
         methods.add(key, signature, commentText(comment), graph, query);
     }
 
+    private static final Pattern SINGLE_RESULT_OPTION = Pattern.compile(
+            "/(?:FIND_BY|SERVICE_FIND_BY|SERVICE_FIND_ONE_BY|FIND_ONE_BY|FIND_FIRST_BY)/[0-9]+/optional");
+
     private static final Pattern LIST_FILTER_VALUE = Pattern.compile(
             "/(?:FIND_ALL|SERVICE_FIND_ALL)/[0-9]+/(?:by_fields|by_or_fields|by_not_fields|is_nulls|is_not_nulls)/[0-9]+");
 
-    private static void validateLegacyInputs(Path path, int firstLine, String json,
+    private static void validateInstructionOptions(Path path, int firstLine, String json,
                                              Map<String, String> fields) throws IOException {
         try (var parser = JSON.createParser(json)) {
             while (parser.nextToken() != null) {
@@ -437,6 +445,17 @@ final class RepositoryQueries {
                         && parser.currentName().equals("ordered")) {
                     throw new IllegalArgumentException(path + ":" + line + ": " + pointer
                             + ": remove the legacy 'ordered' key. Use 'sort' where supported for explicit sorting.");
+                }
+                if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME
+                        && parser.currentName().equals("optional")) {
+                    if (!SINGLE_RESULT_OPTION.matcher(pointer).matches()) {
+                        throw new IllegalArgumentException(path + ":" + line + ": " + pointer
+                                + ": remove 'optional'. It applies only to single-Entity lookup instructions.");
+                    }
+                    if (!parser.nextToken().isBoolean()) {
+                        throw new IllegalArgumentException(path + ":" + line + ": " + pointer
+                                + ": 'optional' must be true or false. Use a JSON boolean or remove the key.");
+                    }
                 }
                 if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.VALUE_STRING
                         && LIST_FILTER_VALUE.matcher(pointer).matches() && !fields.containsKey(parser.getText())) {
@@ -598,16 +617,45 @@ final class RepositoryQueries {
             if (first && orderTerms.isEmpty()) {
                 throw new IllegalArgumentException("FIND_FIRST_BY needs a nonempty order_by: " + path);
             }
-            String resultType = max ? types.get(numberField)
-                    : supportsOptional ? singleResult.repositoryType(returnType, instruction.path("optional").booleanValue())
-                    : returnType;
+            String resultType = max ? types.get(numberField) : returnType;
             String filter = String.join("And", suffixes);
             String name = max ? prefix + upperFirst(numberField) + (filter.isEmpty() ? "" : "By" + filter)
                     : prefix + filter + (first ? "OrderBy" + String.join("", orderTerms) : "");
             String signature = resultType + " " + name + "(" + String.join(", ", arguments) + ");";
             String query = max ? "SELECT MAX(a." + numberField + ") FROM " + returnType + " a"
                     + (where.isEmpty() ? "" : " WHERE " + String.join(" AND ", where)) : null;
-            methods.putIfAbsent(signature, method(metadataKey, comment.toString(), null, query, signature));
+            if (supportsOptional) {
+                addSingleResult(methods, metadataKey, returnType, name, String.join(", ", arguments),
+                        comment.toString(), null, null, singleResult.resolve(instruction), path);
+            } else {
+                methods.putIfAbsent(signature, method(metadataKey, comment.toString(), null, query, signature));
+            }
+        }
+    }
+
+    private static void addSingleResult(Map<String, QueryMethod> methods, String key, String entity,
+                                        String name, String arguments, String details, Graph graph, String query,
+                                        SingleResult.Decision decision, Path path) {
+        String method = name + "(" + arguments + ")";
+        String signature = decision.result().repositoryType(entity) + " " + method + ";";
+        var attempt = new QueryMethod(ExplainedMethod.legacy(signature, key, details, decision),
+                graph == null ? "" : graph.annotation(), query);
+        mergeSingleResult(methods, method, attempt, path);
+    }
+
+    private static void mergeSingleResult(Map<String, QueryMethod> methods, String key, QueryMethod attempt, Path path) {
+        var previous = methods.putIfAbsent(key, attempt);
+        if (previous == null) return;
+        var existing = previous.explanation().singleResult();
+        var decision = attempt.explanation().singleResult();
+        if (!decision.local()) return;
+        if (existing.local() && existing.result() != decision.result()) {
+            throw new IllegalArgumentException(path + ": conflicting 'optional' values for " + key
+                    + ". Keep one override or use the same boolean in both instructions.");
+        }
+        if (!existing.local()) {
+            var updated = attempt.explanation();
+            methods.put(key, new QueryMethod(updated, previous.annotation(), previous.query()));
         }
     }
 

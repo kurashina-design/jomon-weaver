@@ -22,12 +22,12 @@ jobs:
           cache: maven
       - name: Test and install the plugin
         run: mvn -B -ntp install
-      - name: Generate and compile the synthetic library
-        run: mvn -B -ntp -f fixtures/repository/pom.xml clean compile
+      - name: Generate and compile Repository only
+        run: mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.layers=repository
       - name: Compare generated files with the reference
         run: diff -r fixtures/repository/expected/library fixtures/repository/target/generated-sources/jomon
       - name: Check for drift
-        run: mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true
+        run: mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true -Djomon.layers=repository
       - name: Reject missing, changed, and unexpected output
         run: |
           output=fixtures/repository/target/generated-sources/jomon/example/library/repository
@@ -35,7 +35,7 @@ jobs:
           cp "$output/ZineRepository.java" "$output/PublisherRepository.java"
           cp "$output/ZineRepository.java" "$output/UnexpectedRepository.java"
           log="$RUNNER_TEMP/jomon-check.log"
-          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true >"$log" 2>&1; then
+          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true -Djomon.layers=repository >"$log" 2>&1; then
             echo "Check mode accepted modified output" >&2
             exit 1
           fi
@@ -48,13 +48,13 @@ jobs:
           test -f "$output/UnexpectedRepository.java"
       - name: Generate and compile with extended queries
         run: |
-          mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.extendedQueries=true
+          mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.extendedQueries=true -Djomon.layers=repository
           cmp fixtures/repository/expected-extended/LoanRepository.java \
             fixtures/repository/target/generated-sources/jomon/example/library/repository/LoanRepository.java
-          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.extendedQueries=true -Djomon.check=true
+          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.extendedQueries=true -Djomon.check=true -Djomon.layers=repository
       - name: Generate and compile all four layers
         run: |
-          mvn -B -ntp -f fixtures/repository/pom.xml clean compile -Djomon.services=true -Djomon.responses=true -Djomon.serviceImpl=true
+          mvn -B -ntp -f fixtures/repository/pom.xml clean compile
           diff -r fixtures/repository/expected/library/example/library/repository \
             fixtures/repository/target/generated-sources/jomon/example/library/repository
           for expected in fixtures/repository/expected-service/library/example/library/service/*.java; do
@@ -65,7 +65,11 @@ jobs:
           for expected in fixtures/repository/expected-impl/library/example/library/service/*Impl.java; do
             cmp "$expected" "fixtures/repository/target/generated-sources/jomon/example/library/service/${expected##*/}"
           done
-          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.responses=true -Djomon.serviceImpl=true -Djomon.check=true
+          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true
+      - name: Scope check mode to the selected outputs and helpers
+        run: |
+          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.layers=repository -Djomon.check=true
+          mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.layers=response -Djomon.check=true
       - name: Reject missing, changed, and unexpected generated output
         run: |
           output=fixtures/repository/target/generated-sources/jomon/example/library/service
@@ -84,7 +88,7 @@ jobs:
           cp "$support/StringUtils.java" "$support/SortUtils.java"
           cp "$support/StringUtils.java" "$support/UnexpectedHelper.java"
           log="$RUNNER_TEMP/jomon-service-check.log"
-          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.services=true -Djomon.responses=true -Djomon.serviceImpl=true -Djomon.check=true >"$log" 2>&1; then
+          if mvn -B -ntp -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true >"$log" 2>&1; then
             echo "Check mode accepted modified Service output" >&2
             exit 1
           fi
@@ -103,6 +107,8 @@ jobs:
           test ! -e "$output/AuthorService.java"
           cmp "$output/ZineService.java" "$output/PublisherService.java"
           test -f "$output/UnexpectedService.java"
+      - name: Validate Maven layer configuration and hand-written dependencies
+        run: sh fixtures/layers/test-layers.sh
       - name: Run generated code with Spring Boot and H2
         run: mvn -B -ntp -f fixtures/runtime/pom.xml clean test
       - name: Verify Response exclusions with Spring Boot and H2

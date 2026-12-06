@@ -36,11 +36,12 @@ public final class RepositoryGenerator {
     }
 
     record GeneratedRepository(Path relativePath, String source, List<String> warnings,
+                               String domainPackage, long declarationLine, boolean sharedService,
                                Optional<ServiceGenerator.Output> service, Optional<ResponseGenerator.Output> response,
                                Optional<ServiceImplGenerator.Output> serviceImpl) {
     }
 
-    private record ParsedClass(String packageName, ClassTree tree, List<String> imports) {
+    private record ParsedClass(String packageName, ClassTree tree, List<String> imports, long declarationLine) {
     }
 
     static Optional<GeneratedRepository> plan(Path entitySource) throws IOException {
@@ -117,7 +118,8 @@ public final class RepositoryGenerator {
                     String packageName = unit.getPackageName() == null ? "" : unit.getPackageName().toString();
                     var imports = unit.getImports().stream().filter(entry -> !entry.isStatic())
                             .map(entry -> entry.getQualifiedIdentifier().toString()).toList();
-                    return new ParsedClass(packageName, type, imports);
+                    long line = unit.getLineMap().getLineNumber(positions.getStartPosition(unit, type));
+                    return new ParsedClass(packageName, type, imports, line);
                 }
             }
             throw new IllegalArgumentException("No class matching file name: " + entitySource);
@@ -201,7 +203,9 @@ public final class RepositoryGenerator {
         }
         var implementation = serviceImpl ? Optional.of(ServiceImplGenerator.generate(path, domainPackage, name, idName,
                 fieldTypes, relations, parsed.imports(), queries.metadata())) : Optional.<ServiceImplGenerator.Output>empty();
-        return new GeneratedRepository(relativePath, source, queries.warnings(), service, response, implementation);
+        return new GeneratedRepository(relativePath, source, queries.warnings(), domainPackage,
+                parsed.declarationLine(), ServiceGenerator.truth(queries.metadata().path("SHARED_SERVICE")),
+                service, response, implementation);
     }
 
     private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity) throws IOException {

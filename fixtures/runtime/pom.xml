@@ -69,9 +69,6 @@
         <version>0.1.0-SNAPSHOT</version>
         <configuration>
           <entityDirectory>${fixture.entityDirectory}</entityDirectory>
-          <services>true</services>
-          <responses>true</responses>
-          <serviceImpl>true</serviceImpl>
         </configuration>
         <executions>
           <execution>

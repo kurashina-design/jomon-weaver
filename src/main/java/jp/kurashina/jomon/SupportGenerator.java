@@ -35,6 +35,10 @@ final class SupportGenerator {
         }
     }
 
+    static boolean hasTemplate(String name) {
+        return SupportGenerator.class.getResource("/jomon-support/" + name + ".java.template") != null;
+    }
+
     private static void emit(Map<Path, String> planned, Path root, String pkg, String name) throws IOException {
         Path target = root.resolve(Path.of(pkg.replace('.', '/'), name + ".java"));
         if (planned.containsKey(target)) return;

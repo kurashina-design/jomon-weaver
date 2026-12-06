@@ -1,8 +1,8 @@
 # Jomon Weaver
 
-An opinionated source code builder for Spring Data JPA. The same entity sources and metadata produce the same Repository interfaces whoever runs the generator.
+An opinionated source code builder for Spring Data JPA. The same entity sources and metadata produce the same Java sources whoever runs the generator.
 
-This development snapshot generates Repositories from Java entities in a package ending in `.domain`. Give each entity an `@Id` field, directly or through superclass sources in the same directory and package. Place optional `<Entity>Repository.txt` declarations beside the entity source. The current metadata support covers `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY` with equality, negation and null predicates, EntityGraph combinations with to-one and collection associations and nested paths, and `SERVICE_PAGINATION` with equality and null filters. Enable pagination search with a boolean or field list in `searchable_fields`. Use `SEARCHABLE_FIELDS` to configure the default string fields.
+The plugin generates Repository interfaces, Service interfaces, Service implementations, and Response classes from Java entities in a package ending in `.domain`. Give each entity an `@Id` field, directly or through superclass sources in the same directory and package. Place optional `<Entity>Repository.txt` declarations beside the entity source. The current metadata support covers `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY` with equality, negation and null predicates, EntityGraph combinations with to-one and collection associations and nested paths, and `SERVICE_PAGINATION` with equality and null filters. Enable pagination search with a boolean or field list in `searchable_fields`. Use `SEARCHABLE_FIELDS` to configure the default string fields.
 
 Repository metadata also supports direct `FIND_BY` and `PAGINATION` instructions, and `SERVICE_PAGINATION_COMBINATIONS` for expanding filters. List queries support `FIND_ALL`, `SERVICE_FIND_ALL`, `FIND_ALL_IN`, and `SERVICE_FIND_ALL_IN`, including EntityGraph and sort options.
 
@@ -37,19 +37,43 @@ BookResponse book(@QueryFields List<String> fields) {
 
 `excluding` limits the paths clients can select. It is not access control. Selecting a parent path can still return its default properties. Put any field that must never be returned in `RESPONSE.exclusions` in the metadata of the Entity that declares it, so the generated Response has no such property.
 
+## Choose which layers to generate
+
+The default generates all four layers. To generate a subset, set `<layers>` inside the plugin's `<configuration>`. Use the case-sensitive names `repository`, `service`, `serviceImpl`, and `response`.
+
+```xml
+<layers>repository,service,response</layers>
+```
+
+You can also list the same names as elements.
+
+```xml
+<layers>
+  <layer>repository</layer>
+  <layer>service</layer>
+  <layer>response</layer>
+</layers>
+```
+
+Use `-Djomon.layers=repository,service,response` to override the POM for a run. Unknown names fail generation with the list of accepted names.
+
+- `service` requires each Entity's Response class.
+- `serviceImpl` requires each Entity's Repository, Service, and Response types.
+- `repository` and `response` have no dependencies on the other layers.
+
+You can omit a required layer if its types are declared in your project's Java compile sources. For example, when generating `service` for `Book`, you can supply `example.library.resource.BookResponse` yourself. The error for a missing type names the Entity, the layer to add, and the fully qualified type you can supply instead.
+
+The plugin generates only the helpers used by the selected layers in `<root>.support`, where `<root>` is the Entity package without its final `.domain` segment. Entities under the same root share one set of helpers. Use the same layer selection and `jomon.extendedQueries` setting for generation and drift checks.
+
 ## Try the synthetic fixture
 
-Use `-Djomon.services=true`, `-Djomon.responses=true`, and `-Djomon.serviceImpl=true` to add the respective layers to Repository generation. Generated Responses and implementations use the JPA static metamodel produced by Hibernate's annotation processor.
-
-The plugin generates the helpers used by the selected layers in `<root>.support`, where `<root>` is the Entity package without its final `.domain` segment. Entities under the same root share one set of helper sources. Check mode checks helpers alongside the layer sources. Use the same flags for generation and check mode.
-
-Use JDK 21 and Maven 3.9.9. From the repository root:
+Generated Responses and Service implementations use the JPA static metamodel produced by Hibernate's annotation processor. Use JDK 21 and Maven 3.9.9. From the repository root:
 
 ```sh
 mvn install
 mvn -f fixtures/repository/pom.xml clean compile
-diff -r fixtures/repository/expected/library fixtures/repository/target/generated-sources/jomon
 mvn -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true
+mvn -f fixtures/repository/pom.xml clean compile -Djomon.layers=repository
 ```
 
-The [fixture POM](fixtures/repository/pom.xml) binds `generate` to `generate-sources` and points it at a directory of entity source files. The plugin registers `target/generated-sources/jomon` as a compile source root. Check mode compares existing output and reports missing, changed, or unexpected Repository files. To rebuild after removing an entity, run `clean compile`.
+The fixture POM binds `generate` to `generate-sources`. The plugin registers `target/generated-sources/jomon` as a compile source root. Check mode reports missing, changed, or unexpected files for the selected outputs and their helpers. Run `clean compile` when changing the layer selection or removing an Entity to clear files generated by the previous configuration.

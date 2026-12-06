@@ -5,21 +5,25 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
 
-/** Generates Repository interfaces for a directory of entity sources. */
+/** Generates selected layers for a directory of entity sources. */
 @Mojo(name = "generate")
 public final class GenerateMojo extends AbstractMojo {
     /** Directory containing entity Java files and optional Repository insertions. */
     @Parameter(property = "jomon.entities", required = true)
     private File entityDirectory;
 
-    /** Dedicated output directory for generated repositories. */
+    /** Dedicated output directory for generated sources. */
     @Parameter(defaultValue = "${project.build.directory}/generated-sources/jomon", readonly = true)
     private File outputDirectory;
 
@@ -31,17 +35,12 @@ public final class GenerateMojo extends AbstractMojo {
     @Parameter(property = "jomon.extendedQueries", defaultValue = "false")
     private boolean extendedQueries;
 
-    /** Also generate Service interfaces. */
-    @Parameter(property = "jomon.services", defaultValue = "false")
-    private boolean services;
+    /** Layers to generate. Omitting this parameter selects all layers. */
+    @Parameter(property = "jomon.layers")
+    private String[] layers;
 
-    /** Also generate Response classes. */
-    @Parameter(property = "jomon.responses", defaultValue = "false")
-    private boolean responses;
-
-    /** Also generate Service implementation classes. */
-    @Parameter(property = "jomon.serviceImpl", defaultValue = "false")
-    private boolean serviceImpl;
+    @Parameter(defaultValue = "${session}", readonly = true, required = true)
+    private MavenSession session;
 
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
@@ -54,30 +53,40 @@ public final class GenerateMojo extends AbstractMojo {
         Path input = entityDirectory.toPath().toAbsolutePath().normalize();
         Path output = outputDirectory.toPath().toAbsolutePath().normalize();
         try {
-            generate(input, output);
+            String override = session.getUserProperties().getProperty("jomon.layers");
+            generate(input, output, GenerationLayer.parse(override == null ? layers : new String[]{override}));
         } catch (IOException | IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
-            throw new MojoExecutionException("Repository generation failed: " + failure.getMessage(), failure);
+            throw new MojoExecutionException("Jomon generation failed: " + failure.getMessage(), failure);
         }
     }
 
-    private void generate(Path input, Path output) throws IOException {
+    private void generate(Path input, Path output, Set<GenerationLayer> selected) throws IOException {
         input = input.toRealPath();
         if (input.startsWith(output) || output.startsWith(input)) {
             throw new IllegalArgumentException("Input and output directories must be separate");
         }
+        boolean needsHandwrittenSources = selected.stream()
+                .flatMap(layer -> layer.dependencies().stream()).anyMatch(layer -> !selected.contains(layer));
+        var projectSources = needsHandwrittenSources ? new ProjectSources(project.getCompileSourceRoots(), output) : null;
         var planned = new LinkedHashMap<Path, String>();
         try (var entries = Files.list(input)) {
             for (Path source : entries.filter(Files::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(".java")).sorted().toList()) {
-                var plan = RepositoryGenerator.plan(source, extendedQueries, services, responses, serviceImpl);
+                var plan = RepositoryGenerator.plan(source, extendedQueries, selected.contains(GenerationLayer.SERVICE),
+                        selected.contains(GenerationLayer.RESPONSE), selected.contains(GenerationLayer.SERVICE_IMPL));
                 if (plan.isEmpty()) {
                     continue;
                 }
                 var repository = plan.get();
                 repository.warnings().forEach(warning -> getLog().warn(warning));
-                Path destination = output.resolve(repository.relativePath());
-                if (planned.putIfAbsent(destination, repository.source()) != null) {
-                    throw new IllegalArgumentException("Duplicate repository output: " + destination);
+                if (projectSources != null) {
+                    validateDependencies(source, repository, selected, projectSources);
+                }
+                if (selected.contains(GenerationLayer.REPOSITORY)) {
+                    Path destination = output.resolve(repository.relativePath());
+                    if (planned.putIfAbsent(destination, repository.source()) != null) {
+                        throw new IllegalArgumentException("Duplicate repository output: " + destination);
+                    }
                 }
                 if (repository.service().isPresent()) {
                     var service = repository.service().orElseThrow();
@@ -105,7 +114,7 @@ public final class GenerateMojo extends AbstractMojo {
         SupportGenerator.addToPlan(planned, output);
         validateOutputPaths(output, planned.keySet());
         if (check) {
-            checkOutput(output, planned);
+            checkOutput(output, planned, selected);
             return;
         }
         for (var entry : planned.entrySet()) {
@@ -117,6 +126,33 @@ public final class GenerateMojo extends AbstractMojo {
         }
         project.addCompileSourceRoot(output.toString());
         getLog().info("Generated " + planned.size() + " Java files in " + output);
+    }
+
+    private static void validateDependencies(Path source, RepositoryGenerator.GeneratedRepository repository,
+                                             Set<GenerationLayer> selected, ProjectSources projectSources) throws IOException {
+        String filename = source.getFileName().toString();
+        String entity = filename.substring(0, filename.length() - ".java".length());
+        String domain = repository.domainPackage();
+        for (GenerationLayer layer : selected) {
+            for (GenerationLayer dependency : layer.dependencies()) {
+                if (selected.contains(dependency)) continue;
+                String type = switch (dependency) {
+                    case REPOSITORY -> domain.replace("domain", "repository") + "." + entity + "Repository";
+                    case SERVICE -> domain.replace("domain", "service") + "." + entity
+                            + (repository.sharedService() ? "SharedService" : "Service");
+                    case RESPONSE -> (layer == GenerationLayer.SERVICE
+                            ? domain.substring(0, domain.length() - ".domain".length()) + ".resource"
+                            : domain.replace("domain", "resource")) + "." + entity + "Response";
+                    default -> throw new IllegalStateException("Unexpected dependency " + dependency);
+                };
+                if (!projectSources.declares(type)) {
+                    throw new IllegalArgumentException(source + ":" + repository.declarationLine()
+                            + ": Entity '" + entity + "' layer '" + layer.option() + "' requires '" + type
+                            + "'. Add '" + dependency.option() + "' to <layers> or provide a hand-written '"
+                            + type + "' in the project sources.");
+                }
+            }
+        }
     }
 
     private static void validateOutputPaths(Path output, Iterable<Path> destinations) throws IOException {
@@ -140,8 +176,8 @@ public final class GenerateMojo extends AbstractMojo {
         }
     }
 
-    private void checkOutput(Path output, LinkedHashMap<Path, String> planned) throws IOException {
-        var differences = new java.util.ArrayList<String>();
+    private void checkOutput(Path output, LinkedHashMap<Path, String> planned, Set<GenerationLayer> selected) throws IOException {
+        var differences = new ArrayList<String>();
         for (var entry : planned.entrySet()) {
             Path path = entry.getKey();
             if (!Files.exists(path)) {
@@ -150,10 +186,15 @@ public final class GenerateMojo extends AbstractMojo {
                 differences.add("changed: " + output.relativize(path));
             }
         }
+        var supportDirectories = planned.keySet().stream().map(Path::getParent)
+                .filter(path -> path.getFileName().toString().equals("support")).collect(Collectors.toSet());
         if (Files.isDirectory(output)) {
             try (var paths = Files.walk(output)) {
                 paths.filter(path -> path.getFileName().toString().endsWith(".java"))
-                        .filter(path -> !planned.containsKey(path)).sorted()
+                        .filter(path -> !planned.containsKey(path))
+                        .filter(path -> isCheckedOutput(output.relativize(path), selected,
+                                supportDirectories.contains(path.getParent())))
+                        .sorted()
                         .forEach(path -> differences.add("unexpected: " + output.relativize(path)));
             }
         }
@@ -161,5 +202,17 @@ public final class GenerateMojo extends AbstractMojo {
             throw new IllegalArgumentException("Generated Java files differ:\n" + String.join("\n", differences));
         }
         getLog().info("Verified " + planned.size() + " Java files in " + output);
+    }
+
+    private static boolean isCheckedOutput(Path relative, Set<GenerationLayer> selected, boolean hasPlannedSupport) {
+        if (selected.size() == GenerationLayer.values().length) return true;
+        GenerationLayer layer = GenerationLayer.ofOutput(relative);
+        if (layer != null) return selected.contains(layer);
+        if (relative.getParent() != null && relative.getParent().getFileName().toString().equals("support")) {
+            String file = relative.getFileName().toString();
+            String name = file.substring(0, file.length() - ".java".length());
+            return hasPlannedSupport && !SupportGenerator.hasTemplate(name);
+        }
+        return false;
     }
 }

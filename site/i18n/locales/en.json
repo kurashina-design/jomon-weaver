@@ -1,0 +1,134 @@
+{
+  "nav": {
+    "gettingStarted": "Getting started",
+    "docs": "Docs",
+    "github": "GitHub repository",
+    "language": "日本語",
+    "languageLabel": "Switch to Japanese"
+  },
+  "common": {
+    "copy": "Copy",
+    "copied": "Copied"
+  },
+  "hero": {
+    "badge": "Maven plugin · Pre-release",
+    "title": "Same entities, same metadata, same Spring Data JPA code.",
+    "description": "Jomon Weaver is an opinionated source code builder for Spring Data JPA. It generates Repository interfaces, Services, Service implementations, and Response classes from your entities and a small JSON metadata file. Whoever runs it, a person or an AI agent, gets the same Java sources.",
+    "points": {
+      "same": "Same input, byte-for-byte the same output",
+      "layers": "Repository, Service, ServiceImpl and Response from one entity",
+      "check": "A check mode for CI catches hand edits and stale code"
+    },
+    "start": "Get started",
+    "github": "View on GitHub",
+    "status": "v{version} · Java {java}+ · Spring Data JPA"
+  },
+  "why": {
+    "headline": "Why",
+    "title": "Data access code should not depend on who wrote it",
+    "description": "Repository and Service code for JPA is repetitive, but small differences in naming, fetch plans, and query shape add up. Jomon Weaver writes the code from declared rules, so the result is decided by the input, not by the author.",
+    "items": {
+      "people": {
+        "title": "For teams",
+        "description": "Every entity gets the same method names, the same EntityGraph handling, and the same pagination pattern, whoever adds it."
+      },
+      "ai": {
+        "title": "For AI agents",
+        "description": "An agent edits a few lines of metadata instead of writing queries. The generator, not the model, produces the Java code."
+      },
+      "review": {
+        "title": "For review",
+        "description": "Reviewers read the metadata change. The explain report lists which instruction produced each generated method."
+      }
+    }
+  },
+  "layers": {
+    "headline": "What it generates",
+    "title": "Four layers from each entity",
+    "description": "By default every layer is generated into target/generated-sources/jomon. Choose a subset with the layers setting.",
+    "items": {
+      "repository": {
+        "output": "repository/BookRepository.java",
+        "description": "A JpaRepository with JPQL queries, EntityGraph variants, IN queries, and paginated search."
+      },
+      "service": {
+        "output": "service/BookService.java",
+        "description": "A Service interface that returns entities or Response objects."
+      },
+      "serviceImpl": {
+        "output": "service/BookServiceImpl.java",
+        "description": "The implementation, calling the Repository and building Responses."
+      },
+      "response": {
+        "output": "resource/BookResponse.java",
+        "description": "A Response class whose fields a client can select with ?fields=."
+      }
+    },
+    "note": "Each layer can be replaced by your own class with the same fully qualified name.",
+    "link": "Choosing layers"
+  },
+  "features": {
+    "headline": "Features",
+    "title": "What the plugin handles for you",
+    "metadata": {
+      "title": "Metadata next to the entity",
+      "description": "Put a JSON file beside the entity, such as Book.json beside Book.java, or a comment block inside the entity source."
+    },
+    "queries": {
+      "title": "Queries with fetch plans",
+      "description": "Equality, negation and null filters, IN lists, sorting, and searchable pagination, with EntityGraph variants for associations."
+    },
+    "fields": {
+      "title": "Response field selection",
+      "description": "{'@'}QueryFields turns ?fields=id,title,author[name] into a field list, so unselected associations are not fetched."
+    },
+    "strict": {
+      "title": "Strict input",
+      "description": "Duplicate JSON keys, undeclared filter fields, and EAGER associations stop generation with the file, line, and a suggested fix."
+    },
+    "explain": {
+      "title": "Explain report",
+      "description": "mvn jomon:explain lists each generated method and the metadata instruction behind it, in Markdown and JSON."
+    },
+    "helpers": {
+      "title": "No runtime library",
+      "description": "The few helper classes the generated code needs are generated into your own support package."
+    }
+  },
+  "quickStart": {
+    "headline": "Quick start",
+    "title": "Add the plugin to your build",
+    "description": "Point the plugin at the folder that holds your entities and bind it to generate-sources.",
+    "compile": "Generates the code and compiles it with the rest of your project.",
+    "check": "In CI: fails when the generated files differ from what the current input produces.",
+    "notPublished": "The plugin is not yet published to Maven Central. Until it is, build it from the repository with mvn install.",
+    "link": "Read the full guide"
+  },
+  "project": {
+    "headline": "Project",
+    "title": "Open source, before its first release",
+    "description": "Jomon Weaver is developed in the open by Kurashina Design. Until 1.0, the generated code and metadata format may still change; changes are recorded with each release.",
+    "version": "Version",
+    "coordinates": "Maven coordinates",
+    "requirements": "Requirements",
+    "requirementsValue": "JDK {java}+, Maven 3.9, Spring Data JPA",
+    "links": {
+      "github": "GitHub",
+      "issues": "Issues"
+    }
+  },
+  "docs": {
+    "toc": "On this page"
+  },
+  "footer": {
+    "copyright": "© 2026 Tomohiro Kaneda (Kurashina Design).",
+    "builtWith": "Built with {nuxt}, {ui}, and {content}.",
+    "by": "An open-source project by"
+  },
+  "notFound": "Page not found",
+  "brand": {
+    "title": "About Kurashina Design",
+    "description": "Jomon Weaver is an open-source project by Kurashina Design, whose brand concept is 「暮らし + いいな」.",
+    "link": "Kurashina Design on GitHub"
+  }
+}

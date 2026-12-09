@@ -1,0 +1,134 @@
+{
+  "nav": {
+    "gettingStarted": "はじめに",
+    "docs": "ドキュメント",
+    "github": "GitHub リポジトリ",
+    "language": "English",
+    "languageLabel": "英語に切り替える"
+  },
+  "common": {
+    "copy": "コピー",
+    "copied": "コピーしました"
+  },
+  "hero": {
+    "badge": "Maven プラグイン · 公開前",
+    "title": "同じ Entity と同じメタ情報から、同じ Spring Data JPA のコードを。",
+    "description": "Jomon Weaver は、Spring Data JPA 向けの、規約に沿ったソースコードビルダーです。Entity と小さな JSON のメタ情報から、Repository、Service、Service の実装、Response クラスを生成します。人が実行しても AI が実行しても、同じ Java のソースができます。",
+    "points": {
+      "same": "同じ入力からは、バイト単位で同じ出力",
+      "layers": "1つの Entity から Repository・Service・ServiceImpl・Response",
+      "check": "CI 用のチェックで、手での変更や古いコードを検出"
+    },
+    "start": "はじめる",
+    "github": "GitHub で見る",
+    "status": "v{version} · Java {java} 以上 · Spring Data JPA"
+  },
+  "why": {
+    "headline": "なぜ",
+    "title": "データアクセスのコードを、書く人によって変えない",
+    "description": "JPA の Repository や Service のコードは繰り返しが多い一方、名前の付け方、取得の範囲、クエリの形の小さな違いが積み重なります。Jomon Weaver は決めた規則からコードを書くので、結果を決めるのは入力で、書いた人ではありません。",
+    "items": {
+      "people": {
+        "title": "チームで",
+        "description": "誰が Entity を足しても、メソッド名、EntityGraph の扱い、ページングの形がそろいます。"
+      },
+      "ai": {
+        "title": "AI エージェントで",
+        "description": "エージェントはクエリを書かず、メタ情報を数行直すだけです。Java のコードはモデルではなく生成器が作ります。"
+      },
+      "review": {
+        "title": "レビューで",
+        "description": "レビューするのはメタ情報の変更です。説明レポートで、生成された各メソッドがどの指示から来たかを確かめられます。"
+      }
+    }
+  },
+  "layers": {
+    "headline": "生成するもの",
+    "title": "1つの Entity から4つの層",
+    "description": "既定では、すべての層を target/generated-sources/jomon に生成します。layers の設定で一部だけを選べます。",
+    "items": {
+      "repository": {
+        "output": "repository/BookRepository.java",
+        "description": "JPQL のクエリ、EntityGraph の組み合わせ、IN のクエリ、検索付きページングを持つ JpaRepository。"
+      },
+      "service": {
+        "output": "service/BookService.java",
+        "description": "Entity または Response を返す Service のインターフェース。"
+      },
+      "serviceImpl": {
+        "output": "service/BookServiceImpl.java",
+        "description": "Repository を呼び、Response を組み立てる実装。"
+      },
+      "response": {
+        "output": "resource/BookResponse.java",
+        "description": "クライアントが ?fields= で項目を選べる Response クラス。"
+      }
+    },
+    "note": "どの層も、同じ完全修飾名の自作クラスで置き換えられます。",
+    "link": "生成する層を選ぶ"
+  },
+  "features": {
+    "headline": "機能",
+    "title": "プラグインが引き受けること",
+    "metadata": {
+      "title": "メタ情報は Entity の隣に",
+      "description": "Book.java の隣に Book.json のような JSON ファイルを置くか、Entity のソースの中にコメントで書きます。"
+    },
+    "queries": {
+      "title": "取得範囲つきのクエリ",
+      "description": "等しい・等しくない・null の条件、IN、並べ替え、検索付きページング。関連には EntityGraph の組み合わせも生成します。"
+    },
+    "fields": {
+      "title": "Response の項目の選択",
+      "description": "{'@'}QueryFields が ?fields=id,title,author[name] を項目の一覧にします。選ばれなかった関連は取得しません。"
+    },
+    "strict": {
+      "title": "入力は厳格に",
+      "description": "JSON のキーの重複、宣言されていない絞り込みのフィールド、EAGER の関連は、ファイル・行・修正案つきのエラーで生成を止めます。"
+    },
+    "explain": {
+      "title": "説明レポート",
+      "description": "mvn jomon:explain で、生成した各メソッドとその元になったメタ情報の指示を Markdown と JSON で一覧にします。"
+    },
+    "helpers": {
+      "title": "実行時のライブラリは不要",
+      "description": "生成コードが使う少数の補助クラスは、プロジェクト自身の support パッケージに生成します。"
+    }
+  },
+  "quickStart": {
+    "headline": "クイックスタート",
+    "title": "ビルドにプラグインを加える",
+    "description": "Entity のあるフォルダをプラグインに指定し、generate-sources のフェーズで実行します。",
+    "compile": "コードを生成し、プロジェクトのほかのコードと一緒にコンパイルします。",
+    "check": "CI では、生成済みのファイルが今の入力から作られるものと違うときに失敗します。",
+    "notPublished": "プラグインはまだ Maven Central に公開していません。公開までは、リポジトリから mvn install でビルドしてください。",
+    "link": "詳しい手順を読む"
+  },
+  "project": {
+    "headline": "プロジェクト",
+    "title": "オープンソース、最初の公開の前",
+    "description": "Jomon Weaver は Kurashina Design がオープンに開発しています。1.0 までは、生成するコードやメタ情報の形式が変わることがあります。変更は版ごとに記録します。",
+    "version": "版",
+    "coordinates": "Maven の座標",
+    "requirements": "必要な環境",
+    "requirementsValue": "JDK {java} 以上、Maven 3.9、Spring Data JPA",
+    "links": {
+      "github": "GitHub",
+      "issues": "Issues"
+    }
+  },
+  "docs": {
+    "toc": "このページの内容"
+  },
+  "footer": {
+    "copyright": "© 2026 Tomohiro Kaneda (Kurashina Design).",
+    "builtWith": "{nuxt}、{ui}、{content} で作っています。",
+    "by": "オープンソースプロジェクト："
+  },
+  "notFound": "ページが見つかりません",
+  "brand": {
+    "title": "Kurashina Design について",
+    "description": "Jomon Weaver は、「暮らし + いいな」をブランドコンセプトとする Kurashina Design のオープンソースプロジェクトです。",
+    "link": "GitHub の Kurashina Design"
+  }
+}

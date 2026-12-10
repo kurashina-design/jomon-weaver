@@ -44,7 +44,7 @@ final class SupportGenerator {
         if (planned.containsKey(target)) return;
         try (var template = SupportGenerator.class.getResourceAsStream("/jomon-support/" + name + ".java.template")) {
             if (template == null) return;
-            planned.put(target, new String(template.readAllBytes(), StandardCharsets.UTF_8).replace("@PACKAGE@", pkg));
+            planned.put(target, GeneratedHeader.SUPPORT + new String(template.readAllBytes(), StandardCharsets.UTF_8).replace("@PACKAGE@", pkg));
         }
         for (String dependency : DEPENDENCIES.getOrDefault(name, List.of())) {
             emit(planned, root, pkg, dependency);

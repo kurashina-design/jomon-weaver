@@ -20,6 +20,22 @@ Use `fetch = FetchType.LAZY` on `@ManyToOne` and `@OneToOne` associations. Their
 
 Put metadata in either the Entity's `/* [REPOSITORY] {…} [/REPOSITORY] */` comment or a JSON file with the same base name beside it, such as `Book.json` beside `Book.java`. Write the same JSON object without the comment markers and use only one source per Entity. Both sources use the same validation and supply the metadata for the Repository and any enabled Service, Response, and ServiceImpl outputs. Check mode reads the same metadata and compares those outputs, so changes to the JSON file can cause a drift failure.
 
+### Validate metadata with JSON Schema
+
+Use the [metadata schema](schema/jomon-metadata.schema.json) for the JSON object in either form. In a sidecar file, add this optional key to associate your editor with the canonical schema when it is hosted.
+
+```json
+{
+  "$schema": "https://jomon-weaver.kurashina.jp/schema/jomon-metadata.schema.json"
+}
+```
+
+You can also associate the local schema file in your editor. The generator ignores `$schema` in both forms and checks Java-specific details such as whether fields exist.
+
+### Edit the inputs for generated files
+
+Every generated Java file starts with a do-not-edit notice. For a layer file, the notice lists the Entity, metadata, and any superclass or insertion files it used. Edit the listed inputs and run `mvn generate-sources`. For a support helper, rerun generation.
+
 ## Select response fields with `@QueryFields`
 
 When generating the Response layer, include Spring MVC (`spring-webmvc` and its `spring-web` dependency, or Spring Boot's MVC starter). Keep `<root>.support` in your application's component scan. The generated configurer adds a resolver alongside existing MVC configuration.

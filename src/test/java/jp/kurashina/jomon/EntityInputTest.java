@@ -58,8 +58,14 @@ class EntityInputTest {
         Files.writeString(copy, Files.readString(original).replace("    private String title;",
                 "    /* [REPOSITORY] " + Files.readString(fixture.resolve("Book.json"))
                         + " [/REPOSITORY] */\n    private String title;"));
-        assertEquals(RepositoryGenerator.plan(original, false, true, true, true),
-                RepositoryGenerator.plan(copy, false, true, true, true));
+        var sidecar = RepositoryGenerator.plan(original, false, true, true, true).orElseThrow();
+        var comment = RepositoryGenerator.plan(copy, false, true, true, true).orElseThrow();
+        assertEquals(body(sidecar.source()), body(comment.source()));
+        assertEquals(body(sidecar.service().orElseThrow().source()), body(comment.service().orElseThrow().source()));
+        assertEquals(body(sidecar.serviceImpl().orElseThrow().source()), body(comment.serviceImpl().orElseThrow().source()));
+        assertEquals(body(sidecar.response().orElseThrow().source()), body(comment.response().orElseThrow().source()));
+        assertTrue(sidecar.source().contains("// Source: Book.java, Book.json\n"));
+        assertTrue(comment.source().contains("// Source: Book.java (metadata comment)\n"));
     }
 
     @Test
@@ -118,6 +124,10 @@ class EntityInputTest {
         var error = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source));
         assertTrue(error.getMessage().startsWith(source + ":8: /SERVICE_FIND_BY/0/optional: "), error::getMessage);
         assertTrue(error.getMessage().contains("Use a JSON boolean or remove the key"), error::getMessage);
+    }
+
+    private static String body(String source) {
+        return source.substring(source.indexOf("package "));
     }
 
     private Path entity(String member) throws Exception {

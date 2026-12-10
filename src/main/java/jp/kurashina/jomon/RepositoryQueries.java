@@ -95,7 +95,7 @@ final class RepositoryQueries {
     private RepositoryQueries() {
     }
 
-    record Queries(List<QueryMethod> methods, List<String> warnings, JsonNode metadata) {
+    record Queries(List<QueryMethod> methods, List<String> warnings, JsonNode metadata, Path metadataSource) {
     }
 
     static Queries parse(Path path, String entity, String id, Map<String, String> fieldTypes,
@@ -117,7 +117,7 @@ final class RepositoryQueries {
             if (hasMarker) {
                 throw new IllegalArgumentException("Malformed repository metadata: " + path);
             }
-            return new Queries(List.of(), List.of(), JSON.createObjectNode());
+            return new Queries(List.of(), List.of(), JSON.createObjectNode(), null);
         }
         Path metadataPath = external ? sidecar : path;
         String json = external ? Files.readString(sidecar) : matcher.group(1);
@@ -141,6 +141,7 @@ final class RepositoryQueries {
         if ((comment && matcher.find()) || metadata == null || !metadata.isObject()) {
             throw new IllegalArgumentException(metadataPath + ":" + firstLine + ": expected one repository metadata object.");
         }
+        ((com.fasterxml.jackson.databind.node.ObjectNode) metadata).remove("$schema");
         try {
             return generateQueries(metadataPath, entity, id, fieldTypes, relations, extendedQueries, singleResult, metadata, warnings);
         } catch (IllegalArgumentException | UnsupportedOperationException error) {
@@ -240,7 +241,7 @@ final class RepositoryQueries {
                 .map(Map.Entry::getValue).sorted(java.util.Comparator.comparing(method -> method.explanation().signature()))
                 .filter(value -> result.stream().noneMatch(existing -> existing.source().equals(value.source())))
                 .forEach(result::add);
-        return new Queries(List.copyOf(result), List.copyOf(warnings), metadata);
+        return new Queries(List.copyOf(result), List.copyOf(warnings), metadata, path);
     }
 
     private static void addFindBy(Map<String, QueryMethod> methods, JsonNode metadata, String entity,
@@ -445,6 +446,10 @@ final class RepositoryQueries {
                         && parser.currentName().equals("ordered")) {
                     throw new IllegalArgumentException(path + ":" + line + ": " + pointer
                             + ": remove the legacy 'ordered' key. Use 'sort' where supported for explicit sorting.");
+                }
+                if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME
+                        && pointer.equals("/$schema") && parser.nextToken() != com.fasterxml.jackson.core.JsonToken.VALUE_STRING) {
+                    throw new IllegalArgumentException(path + ":" + line + ": /$schema: use a JSON string or remove the key.");
                 }
                 if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME
                         && parser.currentName().equals("optional")) {

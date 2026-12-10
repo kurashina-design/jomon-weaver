@@ -80,6 +80,9 @@ class MetadataSchemaTest {
                 {"FIND_ALL": [{"optional": true}]}
                 """,
                 """
+                {"RESPONSE": {"optional": true}}
+                """,
+                """
                 {"$schema": 123}
                 """)) {
             assertFalse(schema.validate(JSON.readTree(invalid)).isEmpty(), invalid);

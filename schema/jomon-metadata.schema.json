@@ -930,6 +930,13 @@
   "allOf": [
     {
       "$ref": "#/$defs/noOrdered"
+    },
+    {
+      "patternProperties": {
+        "^(?!(?:FIND_BY|SERVICE_FIND_BY|SERVICE_FIND_ONE_BY|FIND_ONE_BY|FIND_FIRST_BY)$)": {
+          "$ref": "#/$defs/noOptional"
+        }
+      }
     }
   ],
   "$defs": {
@@ -1017,6 +1024,20 @@
           }
         }
       ]
+    },
+    "noOptional": {
+      "description": "Reject optional outside single-Entity lookup instructions.",
+      "propertyNames": {
+        "not": {
+          "const": "optional"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/noOptional"
+      },
+      "items": {
+        "$ref": "#/$defs/noOptional"
+      }
     }
   }
 }

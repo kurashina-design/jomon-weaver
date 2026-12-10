@@ -252,7 +252,7 @@ const features = computed(() =>
       :title="t('project.title')"
       :description="t('project.description')"
     >
-      <dl class="grid gap-4 sm:grid-cols-3">
+      <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-lg border border-default p-4">
           <dt class="text-sm text-muted">
             {{ t('project.version') }}
@@ -277,7 +277,29 @@ const features = computed(() =>
             {{ t('project.requirementsValue', { java: plugin.java }) }}
           </dd>
         </div>
+        <div class="rounded-lg border border-default p-4">
+          <dt class="text-sm text-muted">
+            {{ t('project.license') }}
+          </dt>
+          <dd>
+            <ULink
+              :to="projectInfo.links.license"
+              target="_blank"
+              class="text-highlighted hover:text-primary"
+            >
+              Apache-2.0
+            </ULink>
+          </dd>
+        </div>
       </dl>
+      <UAlert
+        :description="t('project.generatedCode')"
+        :actions="[{ label: t('project.exceptionLink'), to: projectInfo.links.exception, target: '_blank', color: 'neutral', variant: 'outline', trailingIcon: 'i-lucide-arrow-up-right' }]"
+        icon="i-lucide-file-check"
+        color="primary"
+        variant="subtle"
+        orientation="horizontal"
+      />
     </UPageSection>
 
     <UPageSection

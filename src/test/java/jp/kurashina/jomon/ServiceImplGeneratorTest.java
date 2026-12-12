@@ -5,8 +5,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServiceImplGeneratorTest {
     @Test
@@ -26,6 +28,35 @@ class ServiceImplGeneratorTest {
         }
         try (var files = Files.walk(expected)) {
             assertEquals(new TreeSet<>(files.filter(Files::isRegularFile).map(expected::relativize).toList()), actual);
+        }
+    }
+
+    @Test
+    void marksMembershipListsAsReadOnlyOverrides(@TempDir Path directory) throws IOException {
+        Path source = directory.resolve("Ticket.java");
+        Files.writeString(source, """
+                package example.desk.domain;
+
+                import jakarta.persistence.Entity;
+                import jakarta.persistence.Id;
+
+                @Entity
+                public class Ticket {
+                    /* [REPOSITORY] {
+                        "SERVICE_FIND_ALL_IN": [{"in_field": "status"}, {"not_in_field": "status", "sort": true}]
+                    } [/REPOSITORY] */
+                    @Id
+                    private Long id;
+                    private String status;
+                }
+                """);
+        String implementation = RepositoryGenerator.plan(source, false, true, true, true).orElseThrow()
+                .serviceImpl().orElseThrow().source();
+        for (String method : new String[] {
+                "public List<TicketResponse> findAllByStatusIn(Collection<String> statuses, List<String> fieldList) {",
+                "public List<TicketResponse> findAllByStatusNotIn(Collection<String> statuses, List<String> fieldList, List<String> sortList) {"}) {
+            assertTrue(implementation.contains("    @Override\n    @Transactional(readOnly = true)\n    " + method),
+                    implementation);
         }
     }
 

@@ -92,6 +92,8 @@ public class BookServiceImpl implements BookService {
         return getBookResponseList(bookList, responseField);
     }
 
+    @Override
+    @Transactional(readOnly = true)
     public List<BookResponse> findAllByAuthorIdIn(Collection<Long> authorIds, List<String> fieldList, List<String> sortList) {
         ResponseField responseField = ResponseFieldUtils.build(fieldList);
         Sort sort = SortUtils.getSort(sortList);

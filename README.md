@@ -34,7 +34,7 @@ You can also associate the local schema file in your editor. The generator ignor
 
 ### Edit the inputs for generated files
 
-Every generated Java file starts with a do-not-edit notice. For a layer file, the notice lists the Entity, metadata, and any superclass or insertion files it used. Edit the listed inputs and run `mvn generate-sources`. For a support helper, rerun generation.
+Every generated Java file starts with a do-not-edit notice. For a layer file, the notice lists the Entity, metadata, and any superclass or insertion files it used. Edit the listed inputs and run `mvn generate-sources`. For a support helper, rerun generation. The notice also states that the generated code is covered by the [Generated Code Exception](GENERATED-CODE-EXCEPTION.md), and you may remove the notice.
 
 ## Select response fields with `@QueryFields`
 

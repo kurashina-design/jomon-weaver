@@ -21,7 +21,7 @@
     },
     "start": "はじめる",
     "github": "GitHub で見る",
-    "status": "v{version} · Java {java} 以上 · Spring Data JPA"
+    "status": "v{version} · Java {java} 以上 · Apache-2.0"
   },
   "why": {
     "headline": "なぜ",
@@ -107,21 +107,25 @@
   "project": {
     "headline": "プロジェクト",
     "title": "オープンソース、最初の公開の前",
-    "description": "Jomon Weaver は Kurashina Design がオープンに開発しています。1.0 までは、生成するコードやメタ情報の形式が変わることがあります。変更は版ごとに記録します。",
+    "description": "Jomon Weaver は Kurashina Design がオープンに開発し、Apache License 2.0 で公開しています。1.0 までは、生成するコードやメタ情報の形式が変わることがあります。変更は版ごとに記録します。",
     "version": "版",
     "coordinates": "Maven の座標",
     "requirements": "必要な環境",
     "requirementsValue": "JDK {java} 以上、Maven 3.9、Spring Data JPA",
     "links": {
       "github": "GitHub",
-      "issues": "Issues"
-    }
+      "issues": "Issues",
+      "license": "ライセンス"
+    },
+    "license": "ライセンス",
+    "generatedCode": "Jomon Weaver が生成したコードは、商用・非公開を含め、自由に選んだ条件で使用・改変・配布できます。生成コードを含むことを理由に、アプリケーションに Jomon Weaver の LICENSE や NOTICE を同梱する必要はありません。",
+    "exceptionLink": "生成コードの例外（英語）"
   },
   "docs": {
     "toc": "このページの内容"
   },
   "footer": {
-    "copyright": "© 2026 Tomohiro Kaneda (Kurashina Design).",
+    "copyright": "© 2026 Tomohiro Kaneda (Kurashina Design). コードは Apache License 2.0 で提供しています。",
     "builtWith": "{nuxt}、{ui}、{content} で作っています。",
     "by": "オープンソースプロジェクト："
   },

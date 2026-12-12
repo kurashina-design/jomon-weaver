@@ -5,6 +5,8 @@ export const projectInfo = {
   links: {
     github: repository,
     issues: `${repository}/issues`,
+    license: `${repository}/blob/main/LICENSE`,
+    exception: `${repository}/blob/main/GENERATED-CODE-EXCEPTION.md`,
   },
 } as const
 

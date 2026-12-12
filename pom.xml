@@ -1,9 +1,15 @@
-<project xmlns="http://maven.apache.org/POM/4.0.0">
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <groupId>jp.kurashina</groupId>
   <artifactId>jomon-weaver-maven-plugin</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>maven-plugin</packaging>
+  <name>Jomon Weaver Maven Plugin</name>
+  <description>An opinionated source code builder for Spring Data JPA: a Maven plugin that generates Repository, Service, and Response classes from JPA entities and short JSON metadata / Spring Data JPA 向けの opinionated なソースコードビルダー。JPA の Entity と短い JSON のメタ情報から Repository・Service・Response を生成する Maven プラグイン</description>
+  <url>https://jomon-weaver.kurashina.jp/</url>
+  <inceptionYear>2026</inceptionYear>
   <licenses>
     <license>
       <name>Apache-2.0</name>
@@ -12,6 +18,30 @@
       <comments>Additional permissions for generated code are described in GENERATED-CODE-EXCEPTION.md.</comments>
     </license>
   </licenses>
+
+  <developers>
+    <developer>
+      <name>Tomohiro Kaneda</name>
+      <email>oss@kurashina.jp</email>
+      <organization>Kurashina Design</organization>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/kurashina-design/jomon-weaver.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/kurashina-design/jomon-weaver.git</developerConnection>
+    <url>https://github.com/kurashina-design/jomon-weaver</url>
+  </scm>
+
+  <issueManagement>
+    <system>GitHub</system>
+    <url>https://github.com/kurashina-design/jomon-weaver/issues</url>
+  </issueManagement>
+
+  <prerequisites>
+    <maven>3.9.0</maven>
+  </prerequisites>
+
   <properties>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -89,6 +119,69 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.14.1</version>
       </plugin>
+      <!-- Maven Central requires source and Javadoc JARs. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.4.0</version>
+        <executions>
+          <execution>
+            <id>attach-sources</id>
+            <phase>verify</phase>
+            <goals><goal>jar-no-fork</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-javadoc-plugin</artifactId>
+        <version>3.12.0</version>
+        <configuration>
+          <doclint>all,-missing</doclint>
+          <failOnWarnings>true</failOnWarnings>
+        </configuration>
+        <executions>
+          <execution>
+            <id>attach-javadocs</id>
+            <phase>verify</phase>
+            <goals><goal>jar</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
+
+  <!-- Used only for releases. Keep the signing key and the Central token outside the repository. -->
+  <profiles>
+    <profile>
+      <id>central-release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals><goal>sign</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>false</autoPublish>
+              <waitUntil>validated</waitUntil>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

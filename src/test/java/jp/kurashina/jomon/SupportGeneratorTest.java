@@ -23,6 +23,6 @@ class SupportGeneratorTest {
                 root.resolve("example/archive/support/Pagination.java"),
                 root.resolve("example/archive/support/CurrentNumberOfElementsMap.java")), plan.keySet());
         assertTrue(plan.get(root.resolve("example/archive/support/Pagination.java"))
-                .startsWith("package example.archive.support;"));
+                .startsWith(GeneratedHeader.SUPPORT + "package example.archive.support;"));
     }
 }

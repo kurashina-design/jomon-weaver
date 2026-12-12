@@ -1,0 +1,1043 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jomon-weaver.kurashina.jp/schema/jomon-metadata.schema.json",
+  "title": "Jomon Weaver Entity metadata",
+  "type": "object",
+  "description": "Metadata in an Entity repository comment or its sibling JSON file. Java field existence, types, and association paths are checked by the generator.",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional schema URI for tooling. Generation ignores it."
+    },
+    "ENTITY_GRAPH_FIELDS": {
+      "description": "Association paths for FETCH EntityGraph variants. Omit or set false for none.",
+      "oneOf": [
+        {
+          "const": false
+        },
+        {
+          "$ref": "#/$defs/paths"
+        }
+      ]
+    },
+    "PLURALITY": {
+      "type": "array",
+      "description": "Overrides singular and plural names used by graph-dependent code. Omit to use generated names.",
+      "items": {
+        "type": "object",
+        "description": "Names for one association.",
+        "properties": {
+          "field": {
+            "$ref": "#/$defs/field",
+            "description": "Association field."
+          },
+          "singular_field": {
+            "$ref": "#/$defs/field",
+            "description": "Name for one associated item."
+          },
+          "plural_field": {
+            "$ref": "#/$defs/field",
+            "description": "Name for a collection of associated items."
+          }
+        },
+        "required": [
+          "field",
+          "singular_field",
+          "plural_field"
+        ]
+      }
+    },
+    "SEARCHABLE_FIELDS": {
+      "$ref": "#/$defs/search",
+      "description": "Default LIKE search fields. True uses all String fields, false or omission uses none, and an array selects declared fields."
+    },
+    "SEARCHABLE_FIELDS_OPTIONS": {
+      "type": "object",
+      "description": "Options for default searches. Omit to keep all eligible fields.",
+      "properties": {
+        "exclusion": {
+          "$ref": "#/$defs/fields",
+          "description": "Fields removed from the default search; explicit per-query lists are unaffected."
+        }
+      },
+      "additionalProperties": false
+    },
+    "SERVICE_FIND_BY": {
+      "type": "array",
+      "description": "Generate equality lookups plus Entity and Response Service methods. Omit for no methods.",
+      "items": {
+        "type": "object",
+        "description": "One single-result query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/nonemptyFields",
+            "description": "Equality filter for each field; all must match."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/ignoredFindByNulls"
+          },
+          "entity_graphs": {
+            "$ref": "#/$defs/graphSelection",
+            "description": "True or a nonempty path list requests graph-only variants. False requests the plain lookup. Omission generates the plain lookup and available graph variants."
+          },
+          "optional": {
+            "$ref": "#/$defs/optionalResult"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "by_fields"
+        ]
+      }
+    },
+    "SERVICE_FIND_ONE_BY": {
+      "type": "array",
+      "description": "Generate one Entity lookup and matching Service method using equality, inequality, or null predicates.",
+      "items": {
+        "type": "object",
+        "description": "One derived query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "optional": {
+            "$ref": "#/$defs/optionalResult"
+          }
+        },
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "by_fields"
+            ],
+            "properties": {
+              "by_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "by_not_fields"
+            ],
+            "properties": {
+              "by_not_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_nulls"
+            ],
+            "properties": {
+              "is_nulls": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_not_nulls"
+            ],
+            "properties": {
+              "is_not_nulls": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "FIND_BY": {
+      "type": "array",
+      "description": "Generate Repository-only equality lookups. The inherited Spring Data findById keeps its signature.",
+      "items": {
+        "type": "object",
+        "description": "One single-result query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/nonemptyFields",
+            "description": "Equality filter for each field; all must match."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/ignoredFindByNulls"
+          },
+          "entity_graphs": {
+            "$ref": "#/$defs/graphSelection",
+            "description": "True or a nonempty path list requests graph-only variants. False requests the plain lookup. Omission generates the plain lookup and available graph variants."
+          },
+          "optional": {
+            "$ref": "#/$defs/optionalResult"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "by_fields"
+        ]
+      }
+    },
+    "SERVICE_FIND_ALL": {
+      "type": "array",
+      "description": "Generate Repository list queries and a Response-list Service method. Omit for no methods.",
+      "items": {
+        "type": "object",
+        "description": "One list query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "by_or_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Equality filters joined with OR. Omit to disable."
+          },
+          "searchable_fields": {
+            "$ref": "#/$defs/search",
+            "description": "LIKE search using the default search fields or an explicit list. Omit to disable."
+          },
+          "sort": {
+            "type": "boolean",
+            "description": "Add a Spring Data Sort argument.",
+            "default": false
+          },
+          "entity_graphs": {
+            "$ref": "#/$defs/graphSelection",
+            "description": "Select graph variants. Omission uses the mode's defaults; true requests graphs and false disables explicit graph selection."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "FIND_ALL": {
+      "type": "array",
+      "description": "Generate Repository-only list queries with filters and optional keyword search.",
+      "items": {
+        "type": "object",
+        "description": "One list query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "by_or_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Equality filters joined with OR. Omit to disable."
+          },
+          "searchable_fields": {
+            "$ref": "#/$defs/search",
+            "description": "LIKE search using the default search fields or an explicit list. Omit to disable."
+          },
+          "sort": {
+            "type": "boolean",
+            "description": "Add a Spring Data Sort argument.",
+            "default": false
+          },
+          "entity_graphs": {
+            "$ref": "#/$defs/graphSelection",
+            "description": "Select graph variants. Omission uses the mode's defaults; true requests graphs and false disables explicit graph selection."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "SERVICE_FIND_ALL_IN": {
+      "type": "array",
+      "description": "Generate Repository membership queries and a Response-list Service method.",
+      "items": {
+        "type": "object",
+        "description": "One collection-membership list query.",
+        "properties": {
+          "in_field": {
+            "$ref": "#/$defs/field",
+            "description": "Field matched against the supplied collection (IN)."
+          },
+          "not_in_field": {
+            "$ref": "#/$defs/field",
+            "description": "Field excluded by the supplied collection (NOT IN)."
+          },
+          "searchable_fields": {
+            "$ref": "#/$defs/search",
+            "description": "LIKE search using default or explicit fields. Omit to disable."
+          },
+          "sort": {
+            "type": "boolean",
+            "description": "Add a Spring Data Sort argument.",
+            "default": false
+          },
+          "entity_graphs": {
+            "$ref": "#/$defs/graphSelection",
+            "description": "Select graph variants; omitted settings use the corresponding list mode defaults."
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "in_field"
+            ]
+          },
+          {
+            "required": [
+              "not_in_field"
+            ]
+          }
+        ]
+      }
+    },
+    "FIND_ALL_IN": {
+      "type": "array",
+      "description": "Generate Repository-only membership queries.",
+      "items": {
+        "type": "object",
+        "description": "One collection-membership list query.",
+        "properties": {
+          "in_field": {
+            "$ref": "#/$defs/field",
+            "description": "Field matched against the supplied collection (IN)."
+          },
+          "not_in_field": {
+            "$ref": "#/$defs/field",
+            "description": "Field excluded by the supplied collection (NOT IN)."
+          },
+          "searchable_fields": {
+            "$ref": "#/$defs/search",
+            "description": "LIKE search using default or explicit fields. Omit to disable."
+          },
+          "sort": {
+            "type": "boolean",
+            "description": "Add a Spring Data Sort argument.",
+            "default": false
+          },
+          "entity_graphs": {
+            "$ref": "#/$defs/graphSelection",
+            "description": "Select graph variants; omitted settings use the corresponding list mode defaults."
+          }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "in_field"
+            ]
+          },
+          {
+            "required": [
+              "not_in_field"
+            ]
+          }
+        ]
+      }
+    },
+    "SERVICE_PAGINATION": {
+      "type": "array",
+      "description": "Generate Service pagination and supporting Repository queries. Entity graphs can cause an ID-page query and a separate reload.",
+      "items": {
+        "type": "object",
+        "description": "One Service pagination instruction.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "searchable_fields": {
+            "description": "Enable keyword search or select its fields. Null or omission disables it.",
+            "anyOf": [
+              {
+                "$ref": "#/$defs/search"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "SERVICE_PAGINATION_COMBINATIONS": {
+      "type": "array",
+      "description": "Expand field subsets into Service pagination methods and Repository queries.",
+      "items": {
+        "type": "object",
+        "description": "One set of pagination combinations.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/nonemptyFields",
+            "description": "One to eight fields whose subsets become equality filters.",
+            "maxItems": 8
+          },
+          "searchable_fields": {
+            "type": "array",
+            "description": "Search variants to generate. Omission generates both false and true.",
+            "items": {
+              "type": "boolean",
+              "description": "Whether this variant searches the default fields."
+            },
+            "minItems": 1
+          },
+          "include_empty": {
+            "type": "boolean",
+            "description": "Also generate a variant with no equality filters.",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "by_fields"
+        ]
+      }
+    },
+    "PAGINATION": {
+      "type": "array",
+      "description": "Generate Repository-only pageable queries.",
+      "items": {
+        "type": "object",
+        "description": "One Repository pagination instruction.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "searchable_fields": {
+            "$ref": "#/$defs/search",
+            "description": "LIKE search using default or explicit fields. Omit to disable."
+          },
+          "identifier": {
+            "type": "boolean",
+            "description": "Select IDs instead of Entity rows.",
+            "default": false
+          },
+          "with_identifier": {
+            "type": "boolean",
+            "description": "Alternate spelling for identifier; either true selects IDs.",
+            "default": false
+          },
+          "entity_graphs": {
+            "type": "boolean",
+            "description": "True skips this direct pagination instruction. Use Service pagination for graph-aware pages.",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "EXISTS_BY": {
+      "type": "array",
+      "description": "Generate an existence check returning boolean. Requires -Djomon.extendedQueries=true; otherwise it is ignored with a warning.",
+      "items": {
+        "type": "object",
+        "description": "One derived query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          }
+        },
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "by_fields"
+            ],
+            "properties": {
+              "by_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "by_not_fields"
+            ],
+            "properties": {
+              "by_not_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_nulls"
+            ],
+            "properties": {
+              "is_nulls": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_not_nulls"
+            ],
+            "properties": {
+              "is_not_nulls": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "COUNT_BY": {
+      "type": "array",
+      "description": "Generate a matching-row count returning long. Requires -Djomon.extendedQueries=true; otherwise it is ignored with a warning.",
+      "items": {
+        "type": "object",
+        "description": "One derived query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          }
+        },
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "by_fields"
+            ],
+            "properties": {
+              "by_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "by_not_fields"
+            ],
+            "properties": {
+              "by_not_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_nulls"
+            ],
+            "properties": {
+              "is_nulls": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_not_nulls"
+            ],
+            "properties": {
+              "is_not_nulls": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "DELETE_BY": {
+      "type": "array",
+      "description": "Generate a derived delete returning the number of affected rows. Requires -Djomon.extendedQueries=true; otherwise it is ignored with a warning.",
+      "items": {
+        "type": "object",
+        "description": "One derived query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          }
+        },
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "by_fields"
+            ],
+            "properties": {
+              "by_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "by_not_fields"
+            ],
+            "properties": {
+              "by_not_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_nulls"
+            ],
+            "properties": {
+              "is_nulls": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_not_nulls"
+            ],
+            "properties": {
+              "is_not_nulls": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "FIND_ONE_BY": {
+      "type": "array",
+      "description": "Generate a Repository-only single-Entity derived lookup. Requires -Djomon.extendedQueries=true; otherwise it is ignored with a warning.",
+      "items": {
+        "type": "object",
+        "description": "One derived query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "optional": {
+            "$ref": "#/$defs/optionalResult"
+          }
+        },
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "by_fields"
+            ],
+            "properties": {
+              "by_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "by_not_fields"
+            ],
+            "properties": {
+              "by_not_fields": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_nulls"
+            ],
+            "properties": {
+              "is_nulls": {
+                "minItems": 1
+              }
+            }
+          },
+          {
+            "required": [
+              "is_not_nulls"
+            ],
+            "properties": {
+              "is_not_nulls": {
+                "minItems": 1
+              }
+            }
+          }
+        ]
+      }
+    },
+    "FIND_FIRST_BY": {
+      "type": "array",
+      "description": "Generate a Repository-only lookup for the first matching Entity in the given order. Requires -Djomon.extendedQueries=true; otherwise it is ignored with a warning.",
+      "items": {
+        "type": "object",
+        "description": "One derived query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "optional": {
+            "$ref": "#/$defs/optionalResult"
+          },
+          "order_by": {
+            "type": "array",
+            "description": "Sort terms in priority order; at least one is required.",
+            "items": {
+              "type": "object",
+              "description": "One sort term.",
+              "properties": {
+                "field": {
+                  "$ref": "#/$defs/field",
+                  "description": "Entity field to sort on."
+                },
+                "direction": {
+                  "type": "string",
+                  "description": "Sort direction.",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "field",
+                "direction"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "order_by"
+        ]
+      }
+    },
+    "MAX": {
+      "type": "array",
+      "description": "Generate a scalar maximum query, optionally filtered. Requires -Djomon.extendedQueries=true; otherwise it is ignored with a warning.",
+      "items": {
+        "type": "object",
+        "description": "One derived query.",
+        "properties": {
+          "by_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for equality. Omit for no equality filters."
+          },
+          "by_not_fields": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields to compare for inequality. Omit for no inequality filters."
+          },
+          "is_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be null. Omit for no null filters."
+          },
+          "is_not_nulls": {
+            "$ref": "#/$defs/fields",
+            "description": "Fields required to be non-null. Omit for no non-null filters."
+          },
+          "number_field": {
+            "$ref": "#/$defs/field",
+            "description": "Entity field whose maximum is selected; use a numeric field."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "number_field"
+        ]
+      }
+    },
+    "FETCH_PAGE": {
+      "description": "Legacy compatibility key. It has no effect and emits a warning. Use SERVICE_PAGINATION instead."
+    },
+    "RESPONSE": {
+      "type": "object",
+      "description": "Customize the generated Response. Omit to keep the default properties and conversions.",
+      "properties": {
+        "exclusions": {
+          "$ref": "#/$defs/fields",
+          "description": "Entity fields to omit from the generated Response. Omit to keep eligible fields."
+        },
+        "string_to_list": {
+          "type": "array",
+          "description": "Split comma-separated String fields into typed Response lists. Omit for no conversions.",
+          "items": {
+            "type": "object",
+            "description": "One String-to-list conversion.",
+            "properties": {
+              "field_name": {
+                "$ref": "#/$defs/field",
+                "description": "Entity String field to split."
+              },
+              "class_name": {
+                "type": "string",
+                "description": "List element type.",
+                "enum": [
+                  "String",
+                  "Long",
+                  "Integer",
+                  "Double"
+                ]
+              }
+            },
+            "required": [
+              "field_name",
+              "class_name"
+            ]
+          }
+        }
+      }
+    },
+    "BASIC_SAVE": {
+      "description": "Add Service and ServiceImpl save methods. Defaults to disabled; true or a nonempty array enables it.",
+      "type": [
+        "boolean",
+        "array"
+      ]
+    },
+    "BASIC_SAVE_ALL": {
+      "description": "Add Service and ServiceImpl bulk save methods. Defaults to disabled; true or a nonempty array enables it.",
+      "type": [
+        "boolean",
+        "array"
+      ]
+    },
+    "BASIC_FIND_ALL": {
+      "description": "Add Service and ServiceImpl findAll overloads with and without Sort. Defaults to disabled; true or a nonempty array enables it.",
+      "type": [
+        "boolean",
+        "array"
+      ]
+    },
+    "FIND_WITH_DEPENDENCIES_BY_ID_RAW": {
+      "description": "Expose Entity-returning Service lookups by ID for the configured graph variants. Configure the corresponding Repository graph queries by ID. Defaults to disabled; true or a nonempty array enables it.",
+      "type": [
+        "boolean",
+        "array"
+      ]
+    },
+    "SHARED_SERVICE": {
+      "description": "Name the generated Service and implementation SharedService and SharedServiceImpl. Defaults to disabled; true or a nonempty array enables it.",
+      "type": [
+        "boolean",
+        "array"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "$ref": "#/$defs/noOrdered"
+    },
+    {
+      "patternProperties": {
+        "^(?!(?:FIND_BY|SERVICE_FIND_BY|SERVICE_FIND_ONE_BY|FIND_ONE_BY|FIND_FIRST_BY)$)": {
+          "$ref": "#/$defs/noOptional"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "field": {
+      "type": "string",
+      "description": "A Java field name. The generator resolves it against the Entity when used.",
+      "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*$"
+    },
+    "fields": {
+      "type": "array",
+      "description": "Distinct Entity field names.",
+      "items": {
+        "$ref": "#/$defs/field"
+      },
+      "uniqueItems": true
+    },
+    "nonemptyFields": {
+      "$ref": "#/$defs/fields",
+      "description": "At least one distinct Entity field.",
+      "minItems": 1
+    },
+    "paths": {
+      "type": "array",
+      "description": "Distinct dot-separated association paths.",
+      "items": {
+        "type": "string",
+        "description": "An association path.",
+        "pattern": "^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$"
+      },
+      "uniqueItems": true
+    },
+    "graphSelection": {
+      "description": "True chooses the configured graphs, false disables graph selection, and an array names explicit paths.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/paths"
+        }
+      ]
+    },
+    "search": {
+      "description": "Boolean search toggle or an explicit array of fields. Only String fields are searchable.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/fields"
+        }
+      ]
+    },
+    "optionalResult": {
+      "type": "boolean",
+      "description": "Override singleResult for this Repository method: true returns Optional, false returns the Entity. Omit to inherit the project setting."
+    },
+    "noOrdered": {
+      "description": "Reject the removed ordered key anywhere in metadata.",
+      "propertyNames": {
+        "not": {
+          "const": "ordered"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/noOrdered"
+      },
+      "items": {
+        "$ref": "#/$defs/noOrdered"
+      }
+    },
+    "ignoredFindByNulls": {
+      "description": "Compatibility input. It has no effect. A nonempty array in SERVICE_FIND_BY emits a warning; use SERVICE_FIND_ONE_BY for null predicates.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/field"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        }
+      ]
+    },
+    "noOptional": {
+      "description": "Reject optional outside single-Entity lookup instructions.",
+      "propertyNames": {
+        "not": {
+          "const": "optional"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/noOptional"
+      },
+      "items": {
+        "$ref": "#/$defs/noOptional"
+      }
+    }
+  }
+}

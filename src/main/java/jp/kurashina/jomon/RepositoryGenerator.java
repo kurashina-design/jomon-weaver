@@ -160,7 +160,8 @@ public final class RepositoryGenerator {
         var relations = new HashMap<String, String>();
         String idType = null;
         String idName = null;
-        for (var entry : inheritedFields(path, parsed).entrySet()) {
+        var inheritedSources = new java.util.LinkedHashSet<Path>();
+        for (var entry : inheritedFields(path, parsed, true, inheritedSources).entrySet()) {
             String fieldName = entry.getKey();
             var field = entry.getValue();
             fieldTypes.put(fieldName, field.getType().toString());
@@ -187,38 +188,40 @@ public final class RepositoryGenerator {
         Path insertionPath = path.resolveSibling(name + "Repository.txt");
         String insertion = Files.exists(insertionPath) ? Files.readString(insertionPath) : "";
         var queries = RepositoryQueries.parse(path, name, idName, fieldTypes, relations, extendedQueries, singleResult);
-        String source = RepositoryRenderer.render(domainPackage, name, idType, insertion, queries.methods().stream().map(RepositoryQueries.QueryMethod::source).toList(),
+        var header = new GeneratedHeader(path, queries.metadataSource(), inheritedSources);
+        String source = header.forOutput(insertionPath) + RepositoryRenderer.render(domainPackage, name, idType, insertion, queries.methods().stream().map(RepositoryQueries.QueryMethod::source).toList(),
                 parsed.imports());
         Path relativePath = Path.of(domainPackage.replace('.', '/')).resolveSibling("repository")
                 .resolve(name + "Repository.java");
         var service = services ? Optional.of(ServiceGenerator.generate(path, domainPackage, name, idName,
                 fieldTypes, relations, parsed.imports(), queries.metadata())) : Optional.<ServiceGenerator.Output>empty();
+        service = service.map(output -> new ServiceGenerator.Output(output.relativePath(),
+                header.forOutput(path.resolveSibling(name + "Service.txt")) + output.source(), output.methods()));
         Optional<ResponseGenerator.Output> response = Optional.empty();
         if (responses) {
             var orderedTypes = new LinkedHashMap<String, String>();
-            inheritedFields(path, parsed, false).forEach((fieldName, field) -> {
+            inheritedFields(path, parsed, false, inheritedSources).forEach((fieldName, field) -> {
                 var modifiers = field.getModifiers();
                 if (!modifiers.getFlags().contains(Modifier.STATIC) && modifiers.getAnnotations().stream()
                         .noneMatch(annotation -> annotation.getAnnotationType().toString().endsWith("Transient"))) {
                     orderedTypes.put(fieldName, field.getType().toString());
                 }
             });
-            response = Optional.of(ResponseGenerator.generate(path, domainPackage, name, orderedTypes, relations,
-                    queries.metadata()));
+            var output = ResponseGenerator.generate(path, domainPackage, name, orderedTypes, relations, queries.metadata());
+            response = Optional.of(new ResponseGenerator.Output(output.relativePath(),
+                    header.forOutput(path.resolveSibling(name + "Response.txt")) + output.source(), output.methods()));
         }
         var implementation = serviceImpl ? Optional.of(ServiceImplGenerator.generate(path, domainPackage, name, idName,
                 fieldTypes, relations, parsed.imports(), queries.metadata(), singleResult, queries.methods())) : Optional.<ServiceImplGenerator.Output>empty();
+        implementation = implementation.map(output -> new ServiceImplGenerator.Output(output.relativePath(),
+                header.forOutput(path.resolveSibling(name + "ServiceImpl.txt")) + output.source(), output.methods()));
         return new GeneratedRepository(relativePath, source, queries.warnings(), domainPackage,
                 parsed.declarationLine(), ServiceGenerator.truth(queries.metadata().path("SHARED_SERVICE")),
                 queries.methods().stream().map(RepositoryQueries.QueryMethod::explanation).toList(), service, response, implementation);
     }
 
-    private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity) throws IOException {
-        return inheritedFields(path, entity, true);
-    }
-
-    private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity,
-                                                            boolean sortFields) throws IOException {
+    private static Map<String, VariableTree> inheritedFields(Path path, ParsedClass entity, boolean sortFields,
+                                                            java.util.Set<Path> inheritedSources) throws IOException {
         var fields = new LinkedHashMap<String, VariableTree>();
         var visited = new HashSet<String>();
         for (ParsedClass current = entity; current != null; ) {
@@ -244,6 +247,7 @@ public final class RepositoryGenerator {
                 throw new UnsupportedOperationException("Superclass source must be beside the entity: " + parentSource);
             }
             current = parseClass(parentSource);
+            inheritedSources.add(parentSource);
             if (!entity.packageName().equals(current.packageName())) {
                 throw new UnsupportedOperationException("Superclass package must match the entity: " + parentSource);
             }

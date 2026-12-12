@@ -198,8 +198,7 @@ final class ServiceImplGenerator {
         }
         boolean sort = instruction.path("sort").booleanValue();
         if (sort) repoArgs.add("sort");
-        start("List<" + response + "> findAll" + suffix + "(" + String.join(", ", signatureArgs) + ")",
-                !membership, !membership);
+        start("List<" + response + "> findAll" + suffix + "(" + String.join(", ", signatureArgs) + ")", true, true);
         responseField();
         if (sort) add("    Sort sort = SortUtils.getSort(sortList);");
         String values = String.join(", ", repoArgs);

@@ -1,28 +1,176 @@
 # Jomon Weaver
 
-An opinionated source code builder for Spring Data JPA. The same entity sources and metadata produce the same Java sources whoever runs the generator.
+**An opinionated source code builder for Spring Data JPA.**
+**Same conventions, whoever writes the code — human or AI.**
 
-The plugin generates Repository interfaces, Service interfaces, Service implementations, and Response classes from Java entities in a package ending in `.domain`. Give each entity an `@Id` field, directly or through superclass sources in the same directory and package. Place optional `<Entity>Repository.txt` declarations beside the entity source. The current metadata support covers `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY` with equality, negation and null predicates, EntityGraph combinations with to-one and collection associations and nested paths, and `SERVICE_PAGINATION` with equality and null filters. Enable pagination search with a boolean or field list in `searchable_fields`. Use `SEARCHABLE_FIELDS` to configure the default string fields.
+Jomon Weaver is a Maven plugin. It reads your JPA entities and a short JSON metadata object beside each one, and writes Repository interfaces, Service interfaces, Service implementations, and Response classes. The queries are plain JPQL that you can read. The same input always produces the same Java sources, and a check mode fails the build when the generated code drifts from its input.
 
-Repository metadata also supports direct `FIND_BY` and `PAGINATION` instructions, and `SERVICE_PAGINATION_COMBINATIONS` for expanding filters. List queries support `FIND_ALL`, `SERVICE_FIND_ALL`, `FIND_ALL_IN`, and `SERVICE_FIND_ALL_IN`, including EntityGraph and sort options.
+> **Status:** 0.x. The first release, 0.1.0, is being prepared for Maven Central. Until it is published, build the plugin from this repository with `mvn install`. Breaking changes can still happen in minor versions before 1.0.0.
 
-Use `SEARCHABLE_FIELDS_OPTIONS.exclusion` to omit fields from default searches. An explicit field list on a query selects its own search fields.
+## Why Jomon Weaver
 
-The plugin warns about v2 compatibility instructions that have no effect on Repository generation, including `FETCH_PAGE` and `SERVICE_FIND_BY.is_nulls`.
+Write code with less effort, and get code that runs fast.
 
-Pass `-Djomon.extendedQueries=true` to generate `EXISTS_BY`, `COUNT_BY`, `DELETE_BY`, `FIND_ONE_BY`, `FIND_FIRST_BY`, and `MAX`. Use the same setting for generation and drift checks.
+An API server in Java should be fast, but writing fast data access by hand every time is tiring. Jomon Weaver fixes the way to write it as a set of conventions and leaves the writing to a generator.
 
-Metadata rejects duplicate JSON keys, undeclared list-query filter fields, and the legacy `ordered` key. Fix the metadata before generating code.
+- **Readable first.** People and AI agents read generated code. Jomon Weaver prefers code whose behavior you can see by reading it over code that is short.
+- **Verbose is fine.** The generator does the typing. A form that would be too repetitive to write by hand is acceptable when it is easier to read and faster to run. Noise that carries no meaning is not.
+- **Touch the database only as much as needed.** Do not read what the client did not ask for, and read what it did ask for in as few queries as possible.
 
-## Entity input rules
+### No Criteria API
 
-Use `fetch = FetchType.LAZY` on `@ManyToOne` and `@OneToOne` associations. Their JPA default is EAGER. Explicit EAGER is also rejected on `@OneToMany` and `@ManyToMany`, which default to LAZY. Lazy associations are required so that response field selection can avoid fetching unrelated values.
+The project started from giving up on the Criteria API. Criteria queries keep the number of methods small, but they are hard to read, you cannot see the actual query until it runs, and they are tiring to write and to change.
 
-Put metadata in either the Entity's `/* [REPOSITORY] {…} [/REPOSITORY] */` comment or a JSON file with the same base name beside it, such as `Book.json` beside `Book.java`. Write the same JSON object without the comment markers and use only one source per Entity. Both sources use the same validation and supply the metadata for the Repository and any enabled Service, Response, and ServiceImpl outputs. Check mode reads the same metadata and compares those outputs, so changes to the JSON file can cause a drift failure.
+Jomon Weaver takes the opposite path. It generates one readable JPQL method for each combination of search conditions. The output is long, but the generator writes it, and a reader can see which method runs which query.
 
-### Validate metadata with JSON Schema
+### Read only what the client asks for
 
-Use the [metadata schema](schema/jomon-metadata.schema.json) for the JSON object in either form. In a sidecar file, add this optional key to associate your editor with the canonical schema when it is hosted.
+Clients usually need part of the data: IDs and names for a list, related records for a detail view. With Jomon Weaver, the client chooses with a query parameter such as `fields=id,title,author[id,name]`.
+
+- Associations that were not requested are not loaded. No query is issued for them.
+- Requested associations are loaded together with `@EntityGraph`, so there is no N+1 query per row.
+- The Response contains only the requested fields, so JSON conversion and transfer also shrink.
+
+Choosing fields on the client, for example with a `pick` option of a fetch helper, happens after the server has already read, converted, and sent everything. Only the server can avoid the database work. GraphQL solves the same problem with a new schema and server runtime; `fields=` does it in a plain REST API with one query parameter.
+
+This only works when associations are lazy, so **every association must be declared with `fetch = FetchType.LAZY`, and generation fails otherwise.** The generated code keeps that promise: it copies association fields into Responses only when they were requested, and it serializes Responses, not entities, so Jackson does not walk into unrequested associations.
+
+### Two-step paging with associations
+
+Fetch-joining a collection while paging makes Hibernate page in memory: it loads every matching row and cuts the page afterwards. Generated pagination reads in two steps instead:
+
+1. Fetch one page of matching IDs, with a light query that the database pages.
+2. Load the entities for those IDs, with the requested associations, in one query.
+
+## What it is, and what it is not
+
+- It **is** a tool for keeping the layers under a REST API in one consistent shape.
+- It **is not** a general-purpose generator that adapts to any coding style. Use it if you agree with the conventions above.
+- It **does not** generate controllers. You write them, and call the generated Services.
+
+## Example
+
+An entity in a package ending in `.domain`:
+
+```java
+package example.library.domain;
+
+@Entity
+@lombok.Getter
+public class Book {
+    @Id
+    private Long id;
+    private String title;
+    private String genre;
+    private Long authorId;
+    private String publishedAt;
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Author author;
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Publisher publisher;
+}
+```
+
+Its metadata, in `Book.json` beside `Book.java`:
+
+```json
+{
+    "ENTITY_GRAPH_FIELDS": ["publisher", "author"],
+    "SEARCHABLE_FIELDS": ["title", "genre"],
+    "SERVICE_FIND_BY": [{"by_fields": ["authorId"]}],
+    "SERVICE_FIND_ALL": [
+        {"by_fields": ["authorId"], "searchable_fields": ["title", "genre"], "sort": true}
+    ],
+    "SERVICE_PAGINATION": [{"by_fields": ["genre"], "searchable_fields": true}]
+}
+```
+
+Part of the generated `BookRepository`:
+
+```java
+@Query("SELECT a FROM Book a WHERE a.authorId = :authorId")
+Book findByAuthorId(Long authorId);
+
+@EntityGraph(attributePaths = { "author" }, type = EntityGraph.EntityGraphType.FETCH)
+@Query("SELECT a FROM Book a WHERE (a.authorId = :authorId) AND (a.title LIKE CONCAT('%', :title, '%') OR a.genre LIKE CONCAT('%', :genre, '%'))")
+List<Book> findAllWithAuthorByAuthorId(Long authorId, String title, String genre, Sort sort);
+
+@Query("SELECT a.id FROM Book a WHERE (a.genre = :genre) AND (a.title LIKE CONCAT('%', :title, '%'))")
+Page<Long> fetchPageOfIdsByGenre(Pageable pageable, String genre, String title);
+```
+
+Part of the generated `BookService`:
+
+```java
+BookResponse findByAuthorId(Long authorId, List<String> fieldList);
+
+List<BookResponse> findAllByAuthorId(Long authorId, String query, List<String> fieldList, List<String> sortList);
+
+Pagination<BookResponse> paginationByGenre(Pageable pageable, String genre, String query, List<String> fieldList);
+```
+
+The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order. `Pagination` numbers pages from 1.
+
+The complete input and output are in [`fixtures/repository`](fixtures/repository): the entities and metadata in `input/library`, and the expected Java sources for each layer in the `expected*` folders.
+
+## Requirements
+
+- JDK 21 and Maven 3.9
+- Spring Data JPA with Hibernate. The runtime tests use Spring Boot 4.0.9.
+- Hibernate's annotation processor (`hibernate-processor`) for the JPA static metamodel, which generated Responses and Service implementations use
+- Lombok and Jackson, which the generated code uses
+- Spring MVC, when you generate the Response layer
+
+## Getting started
+
+Put your entities in a package ending in `.domain`. Point `entityDirectory` at that folder and bind the `generate` goal to `generate-sources`:
+
+```xml
+<plugin>
+  <groupId>jp.kurashina</groupId>
+  <artifactId>jomon-weaver-maven-plugin</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <configuration>
+    <entityDirectory>${project.basedir}/src/main/java/com/example/domain</entityDirectory>
+  </configuration>
+  <executions>
+    <execution>
+      <phase>generate-sources</phase>
+      <goals>
+        <goal>generate</goal>
+      </goals>
+    </execution>
+  </executions>
+</plugin>
+```
+
+Add `hibernate-processor` to the compiler's annotation processor paths, then build:
+
+```sh
+mvn clean compile
+```
+
+The plugin writes the code to `target/generated-sources/jomon` and registers that folder as a compile source root. Run `clean compile` when you change the layer selection or remove an entity, so files generated by the previous configuration are cleared.
+
+To fail CI when the generated code no longer matches its input:
+
+```sh
+mvn jomon:generate -Djomon.check=true
+```
+
+Check mode reports missing, changed, or unexpected files for the selected outputs and their helpers, and does not rewrite anything. Use the same settings for generation and checks.
+
+## Entities
+
+- Give each entity an `@Id` field, declared directly or in a superclass whose source is in the same directory and package.
+- Use `fetch = FetchType.LAZY` on `@ManyToOne` and `@OneToOne` associations, whose JPA default is EAGER. Explicit EAGER is also rejected on `@OneToMany` and `@ManyToMany`. The error names the file, the line, and the field to fix.
+- To look up by a related ID, declare the foreign key as its own field, such as `Long authorId` beside `Author author`, and use `authorId` in the metadata.
+
+## Metadata
+
+Put the metadata in either a JSON file with the same base name beside the entity, such as `Book.json` beside `Book.java`, or a `/* [REPOSITORY] {…} [/REPOSITORY] */` comment in the entity. Both hold the same JSON object, and both use the same validation. Use only one per entity.
+
+Validate the metadata with the [JSON Schema](schema/jomon-metadata.schema.json). Each key in the schema has a description of what it generates. In a JSON file, you can add this optional key so that editors find the schema once it is hosted:
 
 ```json
 {
@@ -30,11 +178,29 @@ Use the [metadata schema](schema/jomon-metadata.schema.json) for the JSON object
 }
 ```
 
-You can also associate the local schema file in your editor. The generator ignores `$schema` in both forms and checks Java-specific details such as whether fields exist.
+The generator ignores `$schema`, and checks the details that only the Java sources can tell, such as whether a field exists.
 
-### Edit the inputs for generated files
+The main instructions:
 
-Every generated Java file starts with a do-not-edit notice. For a layer file, the notice lists the Entity, metadata, and any superclass or insertion files it used. Edit the listed inputs and run `mvn generate-sources`. For a support helper, rerun generation. The notice also states that the generated code is covered by the [Generated Code Exception](GENERATED-CODE-EXCEPTION.md), and you may remove the notice.
+- `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY`: single-result lookups, with equality, negation, and null conditions
+- `SERVICE_FIND_ALL`, `SERVICE_FIND_ALL_IN`: list queries, with optional sorting
+- `SERVICE_PAGINATION`, `SERVICE_PAGINATION_COMBINATIONS`: pagination with equality and null filters, and expansion of filter combinations
+- `FIND_BY`, `FIND_ALL`, `FIND_ALL_IN`, `PAGINATION`: the same queries in the Repository only
+- `ENTITY_GRAPH_FIELDS`: associations, including nested paths, that queries can load with `@EntityGraph`
+- `SEARCHABLE_FIELDS`, `SEARCHABLE_FIELDS_OPTIONS.exclusion`: the string fields searched with `LIKE` by default. Set `searchable_fields` on a query to `true` for the defaults, or to a list of its own fields.
+- `RESPONSE`: Response options, such as `exclusions` for fields that must never be returned
+
+Pass `-Djomon.extendedQueries=true` to also generate `EXISTS_BY`, `COUNT_BY`, `DELETE_BY`, `FIND_ONE_BY`, `FIND_FIRST_BY`, and `MAX`.
+
+The generator rejects duplicate JSON keys, list-query filter fields that the entity does not declare, and the legacy `ordered` key, with the file, line, and a suggested fix. It warns about legacy instructions that have no effect, such as `FETCH_PAGE` and `SERVICE_FIND_BY.is_nulls`.
+
+## Generated files
+
+Every generated Java file starts with a do-not-edit notice. For a layer file, the notice lists the entity, metadata, superclass, and insertion files it was generated from. Edit those inputs and run `mvn generate-sources`. Helpers say to rerun generation. The notice also says that the generated code is covered by the [Generated Code Exception](GENERATED-CODE-EXCEPTION.md); you may remove it.
+
+For code the metadata cannot express, put hand-written members in `<Entity>Repository.txt`, `<Entity>Service.txt`, `<Entity>ServiceImpl.txt`, or `<Entity>Response.txt` beside the entity. They are inserted into the generated class on every run.
+
+Generated code does not depend on any library from this project. The helpers it uses, such as `Pagination` and `@QueryFields`, are generated into `<root>.support`, where `<root>` is the entity package without its final `.domain` segment. Entities under the same root share one set of helpers.
 
 ## Select response fields with `@QueryFields`
 
@@ -51,7 +217,7 @@ BookResponse book(@QueryFields List<String> fields) {
 
 `GET /book?fields=id,title,author[id,name]` selects `id`, `title`, `author.id`, and `author.name`. Nested brackets are supported. For example, `@QueryFields(excluding = "author.books")` prevents clients from selecting that path and its descendants, which can avoid expanding a large collection. Adding `.*` has the same effect. Invalid bracket syntax and explicit selections with no fields remaining after exclusions return HTTP 400.
 
-`excluding` limits the paths clients can select. It is not access control. Selecting a parent path can still return its default properties. Put any field that must never be returned in `RESPONSE.exclusions` in the metadata of the Entity that declares it, so the generated Response has no such property.
+`excluding` limits the paths clients can select. It is not access control. Selecting a parent path can still return its default properties. Put any field that must never be returned in `RESPONSE.exclusions` in the metadata of the entity that declares it, so the generated Response has no such property.
 
 ## Choose which layers to generate
 
@@ -73,44 +239,51 @@ You can also list the same names as elements.
 
 Use `-Djomon.layers=repository,service,response` to override the POM for a run. Unknown names fail generation with the list of accepted names.
 
-- `service` requires each Entity's Response class.
-- `serviceImpl` requires each Entity's Repository, Service, and Response types.
+- `service` requires each entity's Response class.
+- `serviceImpl` requires each entity's Repository, Service, and Response types.
 - `repository` and `response` have no dependencies on the other layers.
 
-You can omit a required layer if its types are declared in your project's Java compile sources. For example, when generating `service` for `Book`, you can supply `example.library.resource.BookResponse` yourself. The error for a missing type names the Entity, the layer to add, and the fully qualified type you can supply instead.
+You can omit a required layer if its types are declared in your project's Java compile sources. For example, when generating `service` for `Book`, you can supply `example.library.resource.BookResponse` yourself. The error for a missing type names the entity, the layer to add, and the fully qualified type you can supply instead.
 
-The plugin generates only the helpers used by the selected layers in `<root>.support`, where `<root>` is the Entity package without its final `.domain` segment. Entities under the same root share one set of helpers. Use the same layer selection and `jomon.extendedQueries` setting for generation and drift checks.
+Only the helpers used by the selected layers are generated. Use the same layer selection and `jomon.extendedQueries` setting for generation and drift checks.
 
 ## Choose the Repository return type for single results
 
-Omit `<singleResult>` or set `<singleResult>entity</singleResult>` to return the Entity from generated single-result Repository queries by default. Set `<singleResult>optional</singleResult>` for an `Optional<Entity>` default. Maven's `-Djomon.singleResult=optional` overrides the POM for a run.
+Omit `<singleResult>` or set `<singleResult>entity</singleResult>` to return the entity from generated single-result Repository queries by default. Set `<singleResult>optional</singleResult>` for an `Optional<Entity>` default. Maven's `-Djomon.singleResult=optional` overrides the POM for a run.
 
-A single-Entity lookup instruction can override the default with the JSON boolean `"optional": true` or `"optional": false`. The method-level setting takes precedence, so `"optional": false` still returns the Entity when the project uses `<singleResult>optional</singleResult>`. Omit the key to use the global setting. The key is supported by `FIND_BY`, `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY`, `FIND_ONE_BY`, and `FIND_FIRST_BY`.
+A single-entity lookup instruction can override the default with the JSON boolean `"optional": true` or `"optional": false`. The method-level setting takes precedence, so `"optional": false` still returns the entity when the project uses `<singleResult>optional</singleResult>`. Omit the key to use the global setting. The key is supported by `FIND_BY`, `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY`, `FIND_ONE_BY`, and `FIND_FIRST_BY`.
 
-Service signatures are the same in all configurations. Service methods returning an Entity or Response return `null` when no row matches. Methods supplied by Spring Data or inserted from your own source keep their declared types.
+Service signatures are the same in all configurations. Service methods returning an entity or Response return `null` when no row matches. Methods supplied by Spring Data or inserted from your own source keep their declared types.
 
 ## Explain generation
 
-Run `mvn jomon:explain` to list the generated method signatures and the metadata instructions that produced them. Add `-Djomon.entity=Book` to show only one Entity. The report uses the same `layers`, `singleResult`, and `jomon.extendedQueries` settings as generation.
+Run `mvn jomon:explain` to list the generated method signatures and the metadata instructions that produced them. Add `-Djomon.entity=Book` to show only one entity. The report uses the same `layers`, `singleResult`, and `jomon.extendedQueries` settings as generation.
 
-The goal prints Markdown and writes `target/jomon/explain/explain.md` and `target/jomon/explain/explain.json` (under the Maven build directory if customized). JSON schema version 1 includes the effective settings and each Entity's layer outputs, method signatures, metadata keys, and options. For each single-Entity Repository lookup, `singleResultSource` says whether `global` or `local` determined its return type. The goal does not modify generated Java, and check mode ignores the reports.
+The goal prints Markdown and writes `target/jomon/explain/explain.md` and `target/jomon/explain/explain.json` (under the Maven build directory if customized). JSON schema version 1 includes the effective settings and each entity's layer outputs, method signatures, metadata keys, and options. For each single-entity Repository lookup, `singleResultSource` says whether `global` or `local` determined its return type. The goal does not modify generated Java, and check mode ignores the reports.
 
 ## Try the synthetic fixture
 
-Generated Responses and Service implementations use the JPA static metamodel produced by Hibernate's annotation processor. Use JDK 21 and Maven 3.9.9. From the repository root:
+The repository contains a fictional library (`example.library`) that CI generates, compiles, compares with the expected output, and runs against H2 with Spring Boot. Use JDK 21 and Maven 3.9.9. From the repository root:
 
 ```sh
 mvn install
 mvn -f fixtures/repository/pom.xml clean compile
 mvn -f fixtures/repository/pom.xml jomon:generate -Djomon.check=true
 mvn -f fixtures/repository/pom.xml clean compile -Djomon.layers=repository
+mvn -f fixtures/runtime/pom.xml clean test
 ```
 
-The fixture POM binds `generate` to `generate-sources`. The plugin registers `target/generated-sources/jomon` as a compile source root. Check mode reports missing, changed, or unexpected files for the selected outputs and their helpers. Run `clean compile` when changing the layer selection or removing an Entity to clear files generated by the previous configuration.
+## Versioning
+
+Jomon Weaver follows [Semantic Versioning](https://semver.org/). A new version can change the generated code for the same input, so run generation once after upgrading and review the difference. Before 1.0.0, breaking changes are released as minor versions, as Semantic Versioning allows for 0.x. During 0.x, the maintainer and AI agents use the plugin on new projects, and fix what gets in the way, before 1.0.0.
+
+## Contributing and support
+
+Issues and pull requests are welcome in English or Japanese. See [CONTRIBUTING.md](CONTRIBUTING.md). The project is maintained on a best-effort basis; there is no guarantee of whether or when an issue will be addressed.
 
 ## License
 
-Jomon Weaver is licensed under the [Apache License, Version 2.0](LICENSE).
+Jomon Weaver is licensed under the [Apache License, Version 2.0](LICENSE). For the use of the name and logo, see [NOTICE](NOTICE).
 
 Code generated by Jomon Weaver, including generated support classes, may be freely used, modified, and distributed under licensing terms of your choice, including commercial and proprietary terms. You are not required to include Jomon Weaver's LICENSE, NOTICE, or copyright notices in your application solely because it contains generated code. See the [Jomon Weaver Generated Code Exception](GENERATED-CODE-EXCEPTION.md) for the full terms.
 

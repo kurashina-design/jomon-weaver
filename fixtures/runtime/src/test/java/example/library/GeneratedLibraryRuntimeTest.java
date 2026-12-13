@@ -46,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         properties = {
                 "spring.datasource.url=jdbc:h2:mem:jomon-library;DB_CLOSE_DELAY=-1",
                 "spring.jpa.hibernate.ddl-auto=create-drop",
-                "spring.jpa.properties.hibernate.globally_quoted_identifiers=true",
+                "spring.jpa.properties.hibernate.hbm2ddl.halt_on_error=true",
                 "spring.data.jpa.repositories.bootstrap-mode=default",
                 "spring.jpa.properties.hibernate.session_factory.statement_inspector="
                         + "example.library.GeneratedLibraryRuntimeTest$SqlCapture"

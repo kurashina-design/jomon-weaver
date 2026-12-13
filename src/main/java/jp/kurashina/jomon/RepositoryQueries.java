@@ -142,12 +142,18 @@ final class RepositoryQueries {
             throw new IllegalArgumentException(metadataPath + ":" + firstLine + ": expected one repository metadata object.");
         }
         ((com.fasterxml.jackson.databind.node.ObjectNode) metadata).remove("$schema");
+        validateMembership(metadataPath, firstLine, json, metadata, fieldTypes);
         try {
             return generateQueries(metadataPath, entity, id, fieldTypes, relations, extendedQueries, singleResult, metadata, warnings);
         } catch (IllegalArgumentException | UnsupportedOperationException error) {
             if (!external) throw error;
-            throw new IllegalArgumentException(metadataPath + ":" + diagnosticLine(json, error.getMessage()) + ": "
-                    + error.getMessage().replace(": " + metadataPath, ""), error);
+            String message = error.getMessage();
+            String suffix = ": " + metadataPath;
+            if (message.endsWith(suffix)) message = message.substring(0, message.length() - suffix.length());
+            // Maven prints a distinct cause message again. Keep the original stack with the located diagnostic.
+            var located = new IllegalArgumentException(metadataPath + ":" + diagnosticLine(json, message) + ": " + message);
+            located.setStackTrace(error.getStackTrace());
+            throw located;
         }
     }
 
@@ -366,9 +372,6 @@ final class RepositoryQueries {
             boolean notIn = instruction.has("not_in_field");
             String fieldKey = notIn ? "not_in_field" : "in_field";
             String field = instruction.path(fieldKey).asText();
-            if ((notIn && instruction.has("in_field")) || !types.containsKey(field)) {
-                throw new IllegalArgumentException("Expected one valid in_field or not_in_field: " + path);
-            }
             String argument = plural(field);
             var search = searchFields(instruction, metadata, types, path).stream()
                     .filter(name -> !name.equals(field)).toList();
@@ -469,6 +472,50 @@ final class RepositoryQueries {
                 }
             }
         }
+    }
+
+    private static void validateMembership(Path source, int firstLine, String json, JsonNode metadata,
+                                           Map<String, String> fields) throws IOException {
+        for (String key : List.of("FIND_ALL_IN", "SERVICE_FIND_ALL_IN")) {
+            var instructions = metadata.path(key);
+            if (!instructions.isArray()) continue;
+            for (int index = 0; index < instructions.size(); index++) {
+                var instruction = instructions.get(index);
+                if (!instruction.isObject()) continue;
+                String location = key + "[" + index + "]";
+                String pointer = "/" + key + "/" + index;
+                boolean hasIn = instruction.has("in_field");
+                boolean hasNotIn = instruction.has("not_in_field");
+                if (hasIn && hasNotIn) {
+                    throw membershipError(source, firstLine, json, pointer + "/not_in_field", location
+                            + " specifies both in_field=" + instruction.get("in_field")
+                            + " and not_in_field=" + instruction.get("not_in_field") + ". Keep exactly one.");
+                }
+                if (!hasIn && !hasNotIn) {
+                    throw membershipError(source, firstLine, json, pointer, location
+                            + " is missing both in_field and not_in_field. Add one with a declared Entity field.");
+                }
+                String option = hasIn ? "in_field" : "not_in_field";
+                var value = instruction.get(option);
+                if (!fields.containsKey(value.asText())) {
+                    throw membershipError(source, firstLine, json, pointer + "/" + option, location + "." + option
+                            + " uses unknown field " + value + ". Use a declared Entity field: "
+                            + String.join(", ", new java.util.TreeSet<>(fields.keySet())) + ".");
+                }
+            }
+        }
+    }
+
+    private static IllegalArgumentException membershipError(Path source, int firstLine, String json,
+                                                             String pointer, String message) throws IOException {
+        try (var parser = JSON.createParser(json)) {
+            while (parser.nextToken() != null) {
+                if (!parser.getParsingContext().pathAsPointer().toString().equals(pointer)) continue;
+                int line = firstLine + parser.currentTokenLocation().getLineNr() - 1;
+                return new IllegalArgumentException(source + ":" + line + ": " + message);
+            }
+        }
+        return new IllegalArgumentException(source + ":" + firstLine + ": " + message);
     }
 
     static String commentText(Map<String, String> options) {

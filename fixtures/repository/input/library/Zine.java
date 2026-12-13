@@ -1,11 +1,13 @@
 package example.library.domain;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
 @Entity
 public class Zine {
     @Id
+    @Column(name = "zine_key")
     private Long key;
     /* [REPOSITORY] {
         "SEARCHABLE_FIELDS": ["title", "summary"],

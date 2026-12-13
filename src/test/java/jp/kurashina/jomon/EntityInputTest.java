@@ -126,6 +126,65 @@ class EntityInputTest {
         assertTrue(error.getMessage().contains("Use a JSON boolean or remove the key"), error::getMessage);
     }
 
+    @Test
+    void reportsBothMembershipKeysAtTheSecondOption() throws Exception {
+        assertMembershipError("SERVICE_FIND_ALL_IN", """
+                {
+                  "SERVICE_FIND_ALL_IN": [{
+                    "in_field": "id",
+                    "not_in_field": "id"
+                  }]
+                }
+                """, 4, "SERVICE_FIND_ALL_IN[0]", "in_field=\"id\"", "not_in_field=\"id\"", "Keep exactly one.");
+    }
+
+    @Test
+    void reportsMissingMembershipKeysAtTheInstruction() throws Exception {
+        assertMembershipError("FIND_ALL_IN", """
+                {
+                  "FIND_ALL_IN": [
+                    {"in_field": "id"},
+                    {}
+                  ]
+                }
+                """, 4, "FIND_ALL_IN[1]", "in_field and not_in_field", "Add one with a declared Entity field.");
+    }
+
+    @Test
+    void reportsUnknownMembershipFieldAndOffersDeclaredFields() throws Exception {
+        for (String key : List.of("FIND_ALL_IN", "SERVICE_FIND_ALL_IN")) {
+            assertMembershipError(key, """
+                    {
+                      "%s": [{
+                        "in_field": "unknownId"
+                      }]
+                    }
+                    """.formatted(key), 3, key + "[0].in_field", "unknownId", "Use a declared Entity field: id.");
+        }
+    }
+
+    @Test
+    void reportsLocatedSemanticErrorsWithoutADifferentCauseMessage() throws Exception {
+        Path source = entity("");
+        Path json = directory.resolve("Book.json");
+        Files.writeString(json, "{\n  \"UNKNOWN\": true\n}");
+        var diagnostic = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source));
+        assertEquals(json + ":2: Unsupported repository metadata UNKNOWN", diagnostic.getMessage());
+        assertEquals(null, diagnostic.getCause());
+    }
+
+    private void assertMembershipError(String key, String metadata, int line, String... fragments) throws Exception {
+        Path source = entity("");
+        Path json = directory.resolve("Book.json");
+        Files.writeString(json, metadata);
+        var diagnostic = assertThrows(IllegalArgumentException.class, () -> RepositoryGenerator.plan(source));
+        String message = diagnostic.getMessage();
+        assertTrue(message.startsWith(json + ":" + line + ": "), diagnostic::getMessage);
+        assertEquals(message.indexOf(key), message.lastIndexOf(key), message);
+        for (String fragment : fragments) assertTrue(message.contains(fragment), diagnostic::getMessage);
+        assertEquals(null, diagnostic.getCause());
+    }
+
     private static String body(String source) {
         return source.substring(source.indexOf("package "));
     }

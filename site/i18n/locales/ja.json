@@ -12,7 +12,7 @@
   },
   "hero": {
     "badge": "Maven プラグイン · {version}",
-    "title": "規約を備えた Spring Data JPA 向けソースコードビルダー。",
+    "title": "規約を備えた Spring\u00a0Data\u00a0JPA 向け\u200bソースコードビルダー。",
     "description": "Entity と JSON のメタ情報から、REST API を支える4つの層を生成します。",
     "points": {
       "same": "同じ入力からは、バイト単位で同じ出力",
@@ -22,7 +22,7 @@
     "start": "はじめる",
     "github": "GitHub で見る",
     "status": "Java {java} 以上 · Apache-2.0",
-    "subtitle": "人が書いても、AI が書いても、同じ規約で。"
+    "subtitle": "人も AI も、同じ規約で、同じソースが織り上がる。"
   },
   "why": {
     "headline": "なぜ",

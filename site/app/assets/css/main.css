@@ -17,6 +17,31 @@
   word-break: auto-phrase;
 }
 
+/* The hero title and subtitle have spaces or commas between their phrases, so
+   break only there in every browser, and anywhere only when a phrase is wider
+   than the screen. The title is sized so that its longest phrase fits on one
+   line in the hero column at each breakpoint. */
+:lang(ja) :is(.hero-title, .hero-subtitle) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+:lang(ja) .hero-title {
+  font-size: 1.625rem;
+
+  @media (width >= 40rem) {
+    font-size: 2.25rem;
+  }
+
+  @media (width >= 64rem) {
+    font-size: 2.375rem;
+  }
+
+  @media (width >= 80rem) {
+    font-size: 3rem;
+  }
+}
+
 /* Keep the label column of documentation tables readable on narrow screens. */
 main table th:first-child,
 main table td:first-child {

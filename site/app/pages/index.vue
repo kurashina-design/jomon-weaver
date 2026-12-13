@@ -78,7 +78,7 @@ const features = computed(() =>
     <UPageHero
       :title="t('hero.title')"
       orientation="horizontal"
-      :ui="{ title: 'text-3xl sm:text-4xl lg:text-5xl leading-tight', description: 'text-base sm:text-lg' }"
+      :ui="{ title: 'hero-title text-3xl sm:text-4xl lg:text-5xl leading-tight', description: 'text-base sm:text-lg' }"
     >
       <template #headline>
         <UBadge
@@ -88,7 +88,7 @@ const features = computed(() =>
       </template>
 
       <template #description>
-        <p class="font-semibold text-highlighted">
+        <p class="hero-subtitle font-semibold text-highlighted">
           {{ t('hero.subtitle') }}
         </p>
         <p class="mt-2">

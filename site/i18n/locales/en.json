@@ -114,7 +114,11 @@
     "requirementsValue": "JDK {java}+, Maven 3.9, Spring Data JPA",
     "links": {
       "github": "GitHub",
+      "mavenCentral": "Maven Central",
+      "changelog": "Changelog",
       "issues": "Issues",
+      "security": "Security policy",
+      "contributing": "Contributing",
       "license": "License"
     },
     "license": "License",

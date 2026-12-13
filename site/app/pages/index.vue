@@ -22,7 +22,8 @@ public class Book {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id")
     private Author author;
-    @Column(name = "author_id", insertable = false, updatable = false)
+    @Column(name = "author_id",
+            insertable = false, updatable = false)
     private Long authorId;
 }`
 

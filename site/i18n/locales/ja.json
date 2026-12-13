@@ -114,7 +114,11 @@
     "requirementsValue": "JDK {java} 以上、Maven 3.9、Spring Data JPA",
     "links": {
       "github": "GitHub",
+      "mavenCentral": "Maven Central",
+      "changelog": "変更履歴",
       "issues": "Issues",
+      "security": "セキュリティポリシー",
+      "contributing": "開発への参加",
       "license": "ライセンス"
     },
     "license": "ライセンス",

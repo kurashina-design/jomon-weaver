@@ -55,6 +55,13 @@ An entity in a package ending in `.domain`:
 ```java
 package example.library.domain;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+
 @Entity
 @lombok.Getter
 public class Book {
@@ -62,14 +69,18 @@ public class Book {
     private Long id;
     private String title;
     private String genre;
+    @Column(name = "author_id")
     private Long authorId;
     private String publishedAt;
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id", insertable = false, updatable = false)
     private Author author;
     @ManyToOne(fetch = FetchType.LAZY)
     private Publisher publisher;
 }
 ```
+
+The `authorId` field writes the `author_id` column, and the read-only `author` association reads it.
 
 Its metadata, in `Book.json` beside `Book.java`:
 
@@ -109,7 +120,12 @@ List<BookResponse> findAllByAuthorId(Long authorId, String query, List<String> f
 Pagination<BookResponse> paginationByGenre(Pageable pageable, String genre, String query, List<String> fieldList);
 ```
 
-The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order. `Pagination` numbers pages from 1.
+The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order. The generated Service takes a zero-based `Pageable`. Response fields such as `Pagination.currentPageNumber` are one-based. In a controller that accepts one-based page numbers, validate that `page >= 1` and convert it before calling the Service.
+
+```java
+Pageable pageable = PageRequest.of(page - 1, size);
+return books.paginationByGenre(pageable, genre, query, fields);
+```
 
 The complete input and output are in [`fixtures/repository`](fixtures/repository): the entities and metadata in `input/library`, and the expected Java sources for each layer in the `expected*` folders.
 
@@ -123,28 +139,83 @@ The complete input and output are in [`fixtures/repository`](fixtures/repository
 
 ## Getting started
 
-Put your entities in a package ending in `.domain`. Point `entityDirectory` at that folder and bind the `generate` goal to `generate-sources`:
+Put your entities in a package ending in `.domain`, such as `example.library.domain` in `src/main/java/example/library/domain`. Use this `pom.xml` to generate and compile all four layers with Spring Boot and H2. Put both Lombok and Hibernate on the annotation processor path so the build generates getters and the JPA static metamodel.
 
 ```xml
-<plugin>
-  <groupId>jp.kurashina</groupId>
-  <artifactId>jomon-weaver-maven-plugin</artifactId>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.0.9</version>
+    <relativePath/>
+  </parent>
+  <groupId>example.library</groupId>
+  <artifactId>library-example</artifactId>
   <version>0.1.0-SNAPSHOT</version>
-  <configuration>
-    <entityDirectory>${project.basedir}/src/main/java/com/example/domain</entityDirectory>
-  </configuration>
-  <executions>
-    <execution>
-      <phase>generate-sources</phase>
-      <goals>
-        <goal>generate</goal>
-      </goals>
-    </execution>
-  </executions>
-</plugin>
+  <properties>
+    <java.version>21</java.version>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-jpa</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <configuration>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+              <version>${lombok.version}</version>
+            </path>
+            <path>
+              <groupId>org.hibernate.orm</groupId>
+              <artifactId>hibernate-processor</artifactId>
+              <version>${hibernate.version}</version>
+            </path>
+          </annotationProcessorPaths>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>jp.kurashina</groupId>
+        <artifactId>jomon-weaver-maven-plugin</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <configuration>
+          <entityDirectory>${project.basedir}/src/main/java/example/library/domain</entityDirectory>
+        </configuration>
+        <executions>
+          <execution>
+            <phase>generate-sources</phase>
+            <goals><goal>generate</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
 ```
 
-Add `hibernate-processor` to the compiler's annotation processor paths, then build:
+Build the project:
 
 ```sh
 mvn clean compile
@@ -164,7 +235,16 @@ Check mode reports missing, changed, or unexpected files for the selected output
 
 - Give each entity an `@Id` field, declared directly or in a superclass whose source is in the same directory and package.
 - Use `fetch = FetchType.LAZY` on `@ManyToOne` and `@OneToOne` associations, whose JPA default is EAGER. Explicit EAGER is also rejected on `@OneToMany` and `@ManyToMany`. The error names the file, the line, and the field to fix.
-- To look up by a related ID, declare the foreign key as its own field, such as `Long authorId` beside `Author author`, and use `authorId` in the metadata.
+- To look up by a related ID, map the field and its association to the same column and use the field name in the metadata. The ID field writes the column, and the association reads it.
+
+```java
+@Column(name = "author_id")
+private Long authorId;
+
+@ManyToOne(fetch = FetchType.LAZY)
+@JoinColumn(name = "author_id", insertable = false, updatable = false)
+private Author author;
+```
 
 ## Metadata
 

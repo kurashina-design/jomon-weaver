@@ -59,7 +59,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
 @Entity
@@ -69,18 +68,17 @@ public class Book {
     private Long id;
     private String title;
     private String genre;
-    @Column(name = "author_id")
+    @Column(name = "author_id", insertable = false, updatable = false)
     private Long authorId;
     private String publishedAt;
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "author_id", insertable = false, updatable = false)
     private Author author;
     @ManyToOne(fetch = FetchType.LAZY)
     private Publisher publisher;
 }
 ```
 
-The `authorId` field writes the `author_id` column, and the read-only `author` association reads it.
+The `author` association writes the `author_id` column, and the read-only `authorId` field reads the same column, so queries can filter by the ID without a join.
 
 Its metadata, in `Book.json` beside `Book.java`:
 
@@ -235,15 +233,14 @@ Check mode reports missing, changed, or unexpected files for the selected output
 
 - Give each entity an `@Id` field, declared directly or in a superclass whose source is in the same directory and package.
 - Use `fetch = FetchType.LAZY` on `@ManyToOne` and `@OneToOne` associations, whose JPA default is EAGER. Explicit EAGER is also rejected on `@OneToMany` and `@ManyToMany`. The error names the file, the line, and the field to fix.
-- To look up by a related ID, map the field and its association to the same column and use the field name in the metadata. The ID field writes the column, and the association reads it.
+- To look up by a related ID, declare the ID as its own field beside the association, and use the field name in the metadata. Give the ID field the association's column name and make it read-only. Without the matching name, Hibernate refuses two mappings of one column, or creates two columns. If you do not look up by the related ID, leave the ID field out.
 
 ```java
-@Column(name = "author_id")
-private Long authorId;
-
 @ManyToOne(fetch = FetchType.LAZY)
-@JoinColumn(name = "author_id", insertable = false, updatable = false)
 private Author author;
+
+@Column(name = "author_id", insertable = false, updatable = false)
+private Long authorId;
 ```
 
 ## Metadata

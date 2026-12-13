@@ -139,7 +139,7 @@ The complete input and output are in [`fixtures/repository`](fixtures/repository
 
 ## Getting started
 
-Put your entities in `src/main/java/example/library/domain`. Use this `pom.xml` to generate and compile all four layers with Spring Boot and H2. Put both Lombok and Hibernate on the annotation processor path so the build generates getters and the JPA static metamodel.
+Put your entities in a package ending in `.domain`, such as `example.library.domain` in `src/main/java/example/library/domain`. Use this `pom.xml` to generate and compile all four layers with Spring Boot and H2. Put both Lombok and Hibernate on the annotation processor path so the build generates getters and the JPA static metamodel.
 
 ```xml
 <project xmlns="http://maven.apache.org/POM/4.0.0">

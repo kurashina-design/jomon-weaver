@@ -31,26 +31,26 @@ public class LibraryBranchResponse extends AbstractEntityResponse {
     public LibraryBranchResponse() {};
 
     public LibraryBranchResponse(LibraryBranch libraryBranch) {
-        rawConstructor(libraryBranch);
+        rawConstructor(libraryBranch, Set.of());
     }
 
-    private void rawConstructor(LibraryBranch libraryBranch) {
-        BeanUtils.copyProperties(libraryBranch, this, IGNORE_PROPERTY_SET);
+    private void rawConstructor(LibraryBranch libraryBranch, Set<String> excludedFields) {
+        BeanUtils.copyProperties(libraryBranch, this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));
     }
 
     public LibraryBranchResponse(LibraryBranch libraryBranch, ResponseField responseField) {;
         if (ResponseFieldUtils.isEmpty(responseField)) {
-            rawConstructor(libraryBranch);
+            rawConstructor(libraryBranch, ResponseFieldUtils.excludedFields(responseField));
             return;
         }
         Set<String> rootFields = responseField.getRootFields();
         if (CollectionUtils.isNotEmpty(rootFields)) {
-            rootFieldsConstructor(libraryBranch, rootFields);
+            rootFieldsConstructor(libraryBranch, rootFields, responseField.getExcludedFields());
         }
     }
-    private void rootFieldsConstructor(LibraryBranch libraryBranch, Collection<String> rootFields) {
+    private void rootFieldsConstructor(LibraryBranch libraryBranch, Collection<String> rootFields, Set<String> excludedFields) {
         if (rootFields.contains("ALL")) {
-            rawConstructor(libraryBranch);
+            rawConstructor(libraryBranch, excludedFields);
         } else {
             BeanUtils.copySpecificProperties(libraryBranch, this, rootFields, IGNORE_PROPERTY_SET);
         }

@@ -35,21 +35,21 @@ public class AuthorResponse extends AbstractEntityResponse {
     public AuthorResponse() {};
 
     public AuthorResponse(Author author) {
-        rawConstructor(author);
+        rawConstructor(author, Set.of());
     }
 
-    private void rawConstructor(Author author) {
-        BeanUtils.copyProperties(author, this, IGNORE_PROPERTY_SET);
+    private void rawConstructor(Author author, Set<String> excludedFields) {
+        BeanUtils.copyProperties(author, this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));
     }
 
     public AuthorResponse(Author author, ResponseField responseField) {;
         if (ResponseFieldUtils.isEmpty(responseField)) {
-            rawConstructor(author);
+            rawConstructor(author, ResponseFieldUtils.excludedFields(responseField));
             return;
         }
         Set<String> rootFields = responseField.getRootFields();
         if (CollectionUtils.isNotEmpty(rootFields)) {
-            rootFieldsConstructor(author, rootFields);
+            rootFieldsConstructor(author, rootFields, responseField.getExcludedFields());
         }
         for (String nestedFieldKey : responseField.getNestedFieldKeySet()) {
             ResponseField nestedField = responseField.getNestedField(nestedFieldKey);
@@ -66,9 +66,9 @@ public class AuthorResponse extends AbstractEntityResponse {
             }
         }
     }
-    private void rootFieldsConstructor(Author author, Collection<String> rootFields) {
+    private void rootFieldsConstructor(Author author, Collection<String> rootFields, Set<String> excludedFields) {
         if (rootFields.contains("ALL")) {
-            rawConstructor(author);
+            rawConstructor(author, excludedFields);
         } else {
             BeanUtils.copySpecificProperties(author, this, rootFields, IGNORE_PROPERTY_SET);
         }

@@ -77,6 +77,11 @@ class GeneratedLibraryRuntimeTest {
             return books.findByAuthorId(20L, fields);
         }
 
+        @GetMapping("/book/without-title")
+        BookResponse bookWithoutTitle(@QueryFields(excluding = {"title", "genre"}) List<String> fields) {
+            return books.findByAuthorId(20L, fields);
+        }
+
         @GetMapping("/books")
         Pagination<BookResponse> books(Pageable pageable, @QueryFields List<String> fields) {
             return books.paginationByAuthorIdPublishedAtIsNotNull(pageable, 10L, "", fields);
@@ -172,7 +177,12 @@ class GeneratedLibraryRuntimeTest {
         }
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
         mvc.perform(get("/fields").param("fields", "id,user[id,profile[image],profile],author,author[name],authorId"))
-                .andExpect(status().isOk()).andExpect(content().json("[\"authorId\",\"id\",\"user.id\"]"));
+                .andExpect(status().isOk())
+                .andExpect(content().json("[\"authorId\",\"id\",\"user.id\",\"-user.profile\",\"-author\"]", true));
+        mvc.perform(get("/fields")).andExpect(status().isOk())
+                .andExpect(content().json("[\"-user.profile\",\"-author\"]", true));
+        mvc.perform(get("/fields").param("fields", "id,-title")).andExpect(status().isBadRequest());
+        mvc.perform(get("/fields").param("fields", "user[-id]")).andExpect(status().isBadRequest());
         mvc.perform(get("/book").param("fields", "id,author[name")).andExpect(status().isBadRequest());
     }
 
@@ -180,7 +190,13 @@ class GeneratedLibraryRuntimeTest {
     void comparesQueryFieldsExcludingWithResponseMetadataExclusions() throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
         String path = "/book/limited-fields";
-        var parent = mvc.perform(get(path).param("fields", "author"))
+        for (String parentOrAll : List.of("author", "author[ALL]", "title,author")) {
+            mvc.perform(get(path).param("fields", parentOrAll))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.author.name").value("Solo Author"))
+                    .andExpect(jsonPath("$.author.internalNote").doesNotHaveJsonPath());
+        }
+        var parent = mvc.perform(get("/book").param("fields", "author"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.author.name").value("Solo Author"));
         var explicit = mvc.perform(get("/book").param("fields", "author[name,internalNote]"))
@@ -206,6 +222,29 @@ class GeneratedLibraryRuntimeTest {
                 .andExpect(jsonPath("$.id").value(5))
                 .andExpect(jsonPath("$.title").value("Solo"))
                 .andExpect(jsonPath("$.author").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void appliesQueryFieldsExcludingToTheDefaultFields() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+        String path = "/book/without-title";
+        for (var request : List.of(get(path), get(path).param("fields", "ALL"))) {
+            mvc.perform(request)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(5))
+                    .andExpect(jsonPath("$.title").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.genre").doesNotHaveJsonPath());
+        }
+        mvc.perform(get("/book"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Solo"))
+                .andExpect(jsonPath("$.genre[0]").value("history"));
+        mvc.perform(get(path).param("fields", "title")).andExpect(status().isBadRequest());
+        mvc.perform(get(path).param("fields", "id,author[name]"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.title").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.author.name").value("Solo Author"));
     }
 
     @Test

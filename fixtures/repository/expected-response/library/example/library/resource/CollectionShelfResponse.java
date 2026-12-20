@@ -30,26 +30,26 @@ public class CollectionShelfResponse extends AbstractEntityResponse {
     public CollectionShelfResponse() {};
 
     public CollectionShelfResponse(CollectionShelf collectionShelf) {
-        rawConstructor(collectionShelf);
+        rawConstructor(collectionShelf, Set.of());
     }
 
-    private void rawConstructor(CollectionShelf collectionShelf) {
-        BeanUtils.copyProperties(collectionShelf, this, IGNORE_PROPERTY_SET);
+    private void rawConstructor(CollectionShelf collectionShelf, Set<String> excludedFields) {
+        BeanUtils.copyProperties(collectionShelf, this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));
     }
 
     public CollectionShelfResponse(CollectionShelf collectionShelf, ResponseField responseField) {;
         if (ResponseFieldUtils.isEmpty(responseField)) {
-            rawConstructor(collectionShelf);
+            rawConstructor(collectionShelf, ResponseFieldUtils.excludedFields(responseField));
             return;
         }
         Set<String> rootFields = responseField.getRootFields();
         if (CollectionUtils.isNotEmpty(rootFields)) {
-            rootFieldsConstructor(collectionShelf, rootFields);
+            rootFieldsConstructor(collectionShelf, rootFields, responseField.getExcludedFields());
         }
     }
-    private void rootFieldsConstructor(CollectionShelf collectionShelf, Collection<String> rootFields) {
+    private void rootFieldsConstructor(CollectionShelf collectionShelf, Collection<String> rootFields, Set<String> excludedFields) {
         if (rootFields.contains("ALL")) {
-            rawConstructor(collectionShelf);
+            rawConstructor(collectionShelf, excludedFields);
         } else {
             BeanUtils.copySpecificProperties(collectionShelf, this, rootFields, IGNORE_PROPERTY_SET);
         }

@@ -11,7 +11,6 @@ import example.library.repository.BookRepository;
 import example.library.resource.BookResponse;
 import example.library.support.CollectionUtils;
 import example.library.support.Pagination;
-import example.library.support.PaginationHelper;
 import example.library.support.ResponseField;
 import example.library.support.ResponseFieldUtils;
 import example.library.support.SortUtils;
@@ -38,7 +37,6 @@ import static example.library.domain.Book_.*;
 public class BookServiceImpl implements BookService {
 
     private final BookRepository bookRepository;
-    private final PaginationHelper<Book, BookResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     @Transactional(readOnly = true)
@@ -133,7 +131,7 @@ public class BookServiceImpl implements BookService {
             bookList = bookRepository.findAllByIdIn(pageOfIds.getContent(), sort);
         }
         Page<Book> page = new PageImpl<>(bookList, pageable, pageOfIds.getTotalElements());
-        return paginationHelper.get(page, query, responseField, getBookResponseList(bookList, responseField));
+        return Pagination.of(page, getBookResponseList(bookList, responseField));
     }
 
     @Override
@@ -155,7 +153,7 @@ public class BookServiceImpl implements BookService {
             bookList = bookRepository.findAllByIdIn(pageOfIds.getContent(), sort);
         }
         Page<Book> page = new PageImpl<>(bookList, pageable, pageOfIds.getTotalElements());
-        return paginationHelper.get(page, query, responseField, getBookResponseList(bookList, responseField));
+        return Pagination.of(page, getBookResponseList(bookList, responseField));
     }
 
     @Override
@@ -177,7 +175,7 @@ public class BookServiceImpl implements BookService {
             bookList = bookRepository.findAllByIdIn(pageOfIds.getContent(), sort);
         }
         Page<Book> page = new PageImpl<>(bookList, pageable, pageOfIds.getTotalElements());
-        return paginationHelper.get(page, query, responseField, getBookResponseList(bookList, responseField));
+        return Pagination.of(page, getBookResponseList(bookList, responseField));
     }
 
     private List<BookResponse> getBookResponseList(Collection<Book> bookCollection, ResponseField responseField) {

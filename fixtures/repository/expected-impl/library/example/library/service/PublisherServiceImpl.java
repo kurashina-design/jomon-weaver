@@ -10,7 +10,6 @@ import example.library.domain.Publisher;
 import example.library.repository.PublisherRepository;
 import example.library.resource.PublisherResponse;
 import example.library.support.CollectionUtils;
-import example.library.support.PaginationHelper;
 import example.library.support.ResponseField;
 import example.library.support.ResponseFieldUtils;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +29,6 @@ import java.util.List;
 public class PublisherServiceImpl implements PublisherService {
 
     private final PublisherRepository publisherRepository;
-    private final PaginationHelper<Publisher, PublisherResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     @Transactional(readOnly = true)

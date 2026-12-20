@@ -225,11 +225,9 @@ final class ServiceImplGenerator {
         parts.arguments().stream().map(ServiceImplGenerator::argumentName).filter(filters::contains).forEach(arguments::add);
         var search = RepositoryQueries.searchFields(instruction, metadata, types, path).stream()
                 .filter(field -> parts.arguments().stream().map(ServiceImplGenerator::argumentName).noneMatch(field::equals)).toList();
-        String query = "null";
         if (!search.isEmpty()) {
             signature.add("String query");
             search.forEach(field -> arguments.add("query"));
-            query = "query";
         }
         signature.add("List<String> fieldList");
         String suffix = parts.suffix();
@@ -238,8 +236,7 @@ final class ServiceImplGenerator {
         responseField();
         if (graphs.isEmpty()) {
             add("    Page<" + entity + "> page = " + call("fetchPage" + suffix, String.join(", ", arguments)) + ";",
-                    "    return paginationHelper.get(page, " + query + ", responseField, "
-                            + resourceList + "(page.getContent(), responseField));", "}");
+                    "    return Pagination.of(page, " + resourceList + "(page.getContent(), responseField));", "}");
         } else {
             String pageOf = "pageOf" + upperFirst(plural(id));
             add("    List<" + entity + "> " + list + ";", "    Sort sort = pageable.getSort();",
@@ -249,8 +246,7 @@ final class ServiceImplGenerator {
             String reload = pageOf + ".getContent(), sort";
             graphSelection(list, "findAll", reloadSuffix, reload, call("findAll" + reloadSuffix, reload), true, null);
             add("    Page<" + entity + "> page = new PageImpl<>(" + list + ", pageable, " + pageOf + ".getTotalElements());",
-                    "    return paginationHelper.get(page, " + query + ", responseField, " + resourceList
-                            + "(" + list + ", responseField));", "}");
+                    "    return Pagination.of(page, " + resourceList + "(" + list + ", responseField));", "}");
         }
     }
 
@@ -276,7 +272,7 @@ final class ServiceImplGenerator {
         String name = entity + (truth(metadata.path("SHARED_SERVICE")) ? "SharedService" : "Service");
         String servicePackage = pkg.replace("domain", "service");
         var imports = new TreeSet<>(List.of(pkg + "." + entity, pkg.replace("domain", "repository") + "." + entity + "Repository",
-                pkg.replace("domain", "resource") + "." + response, SupportGenerator.packageFor(pkg) + ".PaginationHelper",
+                pkg.replace("domain", "resource") + "." + response,
                 SupportGenerator.packageFor(pkg) + ".ResponseField", SupportGenerator.packageFor(pkg) + ".CollectionUtils",
                 "java.util.ArrayList", "java.util.Collection", "java.util.List", "lombok.RequiredArgsConstructor",
                 "lombok.extern.slf4j.Slf4j", "org.springframework.stereotype.Service",
@@ -304,9 +300,7 @@ final class ServiceImplGenerator {
         if (!graphs.isEmpty()) out.append("\nimport static ").append(pkg).append('.').append(entity).append("_.*;\n");
         out.append("\n\n@Service\n@Transactional\n@Slf4j\n@RequiredArgsConstructor\npublic class ")
                 .append(name).append("Impl implements ").append(name).append(" {\n\n")
-                .append("    private final ").append(entity).append("Repository ").append(repo).append(";\n")
-                .append("    private final PaginationHelper<").append(entity).append(", ").append(response)
-                .append("> paginationHelper = new PaginationHelper<>();\n");
+                .append("    private final ").append(entity).append("Repository ").append(repo).append(";\n");
         if (manual != null) {
             out.append('\n');
             if (!manual.isEmpty()) {

@@ -11,7 +11,6 @@ import example.library.repository.CollectionShelfRepository;
 import example.library.resource.CollectionShelfResponse;
 import example.library.support.CollectionUtils;
 import example.library.support.Pagination;
-import example.library.support.PaginationHelper;
 import example.library.support.ResponseField;
 import example.library.support.ResponseFieldUtils;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +32,6 @@ import java.util.List;
 public class CollectionShelfServiceImpl implements CollectionShelfService {
 
     private final CollectionShelfRepository collectionShelfRepository;
-    private final PaginationHelper<CollectionShelf, CollectionShelfResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     @Transactional(readOnly = true)
@@ -57,7 +55,7 @@ public class CollectionShelfServiceImpl implements CollectionShelfService {
     public Pagination<CollectionShelfResponse> pagination(Pageable pageable, String query, List<String> fieldList) {
         ResponseField responseField = ResponseFieldUtils.build(fieldList);
         Page<CollectionShelf> page = collectionShelfRepository.fetchPage(pageable, query, query);
-        return paginationHelper.get(page, query, responseField, getCollectionShelfResponseList(page.getContent(), responseField));
+        return Pagination.of(page, getCollectionShelfResponseList(page.getContent(), responseField));
     }
 
     private List<CollectionShelfResponse> getCollectionShelfResponseList(Collection<CollectionShelf> collectionShelfCollection, ResponseField responseField) {

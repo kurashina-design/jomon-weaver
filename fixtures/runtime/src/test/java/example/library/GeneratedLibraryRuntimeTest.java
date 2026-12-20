@@ -7,7 +7,7 @@ import example.library.resource.BookResponse;
 import example.library.service.AuthorService;
 import example.library.service.BookService;
 import example.library.service.PublisherService;
-import example.library.support.PaginationHelper;
+import example.library.support.Pagination;
 import example.library.support.QueryFields;
 import example.library.support.QueryFieldsArgumentResolver;
 import jakarta.persistence.EntityManager;
@@ -23,6 +23,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -74,6 +75,11 @@ class GeneratedLibraryRuntimeTest {
         @GetMapping("/book/limited-fields")
         BookResponse bookWithLimitedFields(@QueryFields(excluding = "author.internalNote") List<String> fields) {
             return books.findByAuthorId(20L, fields);
+        }
+
+        @GetMapping("/books")
+        Pagination<BookResponse> books(Pageable pageable, @QueryFields List<String> fields) {
+            return books.paginationByAuthorIdPublishedAtIsNotNull(pageable, 10L, "", fields);
         }
 
         @GetMapping("/fields")
@@ -203,23 +209,46 @@ class GeneratedLibraryRuntimeTest {
     }
 
     @Test
-    void paginationHasNoPreviousPageZeroAndPreservesSortOrder() {
-        var helper = new PaginationHelper<Integer, Integer>();
+    void paginationKeepsSpringsZeroBasedPageNumbersAndTheRequestSortForm() {
         Sort sort = Sort.by(Sort.Order.asc("title"), Sort.Order.desc("publishedAt"));
         var first = PageRequest.of(0, 10, sort);
-        assertThat(helper.get(new PageImpl<>(List.of(), first, 0), null, null, List.of()).getPrevPageNumber()).isNull();
-        assertThat(helper.get(new PageImpl<>(List.of(), first.withPage(2), 0), null, null, List.of())
-                .getPrevPageNumber()).isNull();
-        var shortPage = helper.get(new PageImpl<>(List.of(1, 2, 3, 4, 5), first, 5), null, null, List.of());
-        assertThat(shortPage.getTotalPages()).isOne();
-        assertThat(shortPage.getPrevPageNumber()).isNull();
-        assertThat(shortPage.getSortMap().keySet()).containsExactly("title", "publishedAt");
-        var last = helper.get(new PageImpl<>(IntStream.rangeClosed(11, 20).boxed().toList(), first.withPage(1), 20),
-                null, null, List.of());
+        var empty = Pagination.of(new PageImpl<>(List.of(), first, 0), List.<Integer>of());
+        assertThat(empty.getNumber()).isZero();
+        assertThat(empty.getTotalPages()).isZero();
+        assertThat(empty.isHasNext()).isFalse();
+        assertThat(empty.isHasPrevious()).isFalse();
+        assertThat(empty.getSort()).isEqualTo("title,-publishedAt");
+        var last = Pagination.of(new PageImpl<>(IntStream.rangeClosed(11, 20).boxed().toList(), first.withPage(1), 20),
+                List.of("eleven"));
+        assertThat(last.getNumber()).isOne();
+        assertThat(last.getSize()).isEqualTo(10);
+        assertThat(last.getTotalElements()).isEqualTo(20);
         assertThat(last.getTotalPages()).isEqualTo(2);
-        assertThat(last.getPrevPageNumber()).isOne();
-        assertThat(helper.get(new PageImpl<>(List.of(), first.withPage(5), 21), null, null, List.of())
-                .getPrevPageNumber()).isEqualTo(3);
+        assertThat(last.isHasNext()).isFalse();
+        assertThat(last.isHasPrevious()).isTrue();
+        assertThat(last.getContent()).containsExactly("eleven");
+        assertThat(Pagination.of(new PageImpl<>(List.of(1), PageRequest.of(0, 10), 1), List.of(1)).getSort()).isNull();
+    }
+
+    @Test
+    void servesPaginationAsJsonWithZeroBasedPageNumbers() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(webContext).build();
+        mvc.perform(get("/books").param("page", "1").param("size", "2")
+                        .param("sort", "title,asc").param("fields", "id,title"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.number").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.hasPrevious").value(true))
+                .andExpect(jsonPath("$.sort").value("title"))
+                .andExpect(jsonPath("$.content.length()").value(1));
+        mvc.perform(get("/books").param("page", "5").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.sort").doesNotHaveJsonPath());
     }
 
     @Test

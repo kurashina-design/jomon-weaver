@@ -10,7 +10,6 @@ import example.library.domain.Loan;
 import example.library.repository.LoanRepository;
 import example.library.resource.LoanResponse;
 import example.library.support.CollectionUtils;
-import example.library.support.PaginationHelper;
 import example.library.support.ResponseField;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +28,6 @@ import java.util.List;
 public class LoanSharedServiceImpl implements LoanSharedService {
 
     private final LoanRepository loanRepository;
-    private final PaginationHelper<Loan, LoanResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     public Loan save(Loan loan) {

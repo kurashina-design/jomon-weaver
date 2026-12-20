@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- `Pagination` now follows Spring Data's `Page`. Its fields are `content`, `number` (zero-based, as in the request), `size`, `totalElements`, `totalPages`, `hasNext`, `hasPrevious`, and `sort`. `content` is always present, and `sort` is absent when the page is unsorted.
+- Generated Service implementations build the response with `Pagination.of(page, content)`.
+
+### Removed
+
+- The `Pagination` fields `currentPageNumber`, `perPage`, `nextPageNumber`, `prevPageNumber`, `offset`, `empty`, `sortAbs`, `sortMap`, `currentNumberOfElements`, `currentNumberOfElementsMap`, `q`, and `fields`. Use `number`, `size`, `hasNext`, and `hasPrevious` instead, and compute positions from `number` and `size`.
+- The generated `PaginationHelper` and `CurrentNumberOfElementsMap` helpers.
+
 ## [0.1.0]
 
 The first release.

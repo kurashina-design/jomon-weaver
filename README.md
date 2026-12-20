@@ -118,12 +118,32 @@ List<BookResponse> findAllByAuthorId(Long authorId, String query, List<String> f
 Pagination<BookResponse> paginationByGenre(Pageable pageable, String genre, String query, List<String> fieldList);
 ```
 
-The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order. The generated Service takes a zero-based `Pageable`. Response fields such as `Pagination.currentPageNumber` are one-based. In a controller that accepts one-based page numbers, validate that `page >= 1` and convert it before calling the Service.
+The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order. Paging follows Spring Data: the Service takes a `Pageable`, and the `Pagination` it returns counts pages from zero, as the request does. A controller passes Spring's `Pageable` through unchanged:
 
 ```java
-Pageable pageable = PageRequest.of(page - 1, size);
-return books.paginationByGenre(pageable, genre, query, fields);
+@GetMapping("/books")
+Pagination<BookResponse> books(Pageable pageable, @RequestParam String genre,
+        @RequestParam(defaultValue = "") String query, @QueryFields List<String> fields) {
+    return books.paginationByGenre(pageable, genre, query, fields);
+}
 ```
+
+`GET /books?genre=history&page=1&size=10&sort=title` returns the second page:
+
+```json
+{
+  "content": [{"id": 11, "title": "…"}],
+  "number": 1,
+  "size": 10,
+  "totalElements": 45,
+  "totalPages": 5,
+  "hasNext": true,
+  "hasPrevious": true,
+  "sort": "title"
+}
+```
+
+`number`, `size`, `totalElements`, and `totalPages` mean what they mean in Spring Data's `Page`. `number` is zero-based like the `page` parameter, so show `number + 1` to people, and the items on the page are numbers `number * size + 1` to `number * size + content.length`. `sort` is written like a `sortList` entry, with `-` for descending order, and is absent when the page is unsorted. `content` is always present, even when empty. Leave `spring.data.web.pageable.one-indexed-parameters` off: it makes the request count pages from one while `number` still counts from zero.
 
 The complete input and output are in [`fixtures/repository`](fixtures/repository): the entities and metadata in `input/library`, and the expected Java sources for each layer in the `expected*` folders.
 

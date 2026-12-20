@@ -12,8 +12,6 @@ final class SupportGenerator {
             "AbstractEntityResponse", List.of("AbstractAuditResponse", "JomonQueryFieldsMvcConfiguration"),
             "JomonQueryFieldsMvcConfiguration", List.of("QueryFieldsArgumentResolver"),
             "QueryFieldsArgumentResolver", List.of("QueryFields"),
-            "Pagination", List.of("CurrentNumberOfElementsMap"),
-            "PaginationHelper", List.of("Pagination", "ResponseFieldUtils", "StringUtils"),
             "ResponseFieldUtils", List.of("ResponseField", "CollectionUtils"),
             "ResponseField", List.of("CollectionUtils"),
             "SortUtils", List.of("CollectionUtils"));

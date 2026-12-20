@@ -316,7 +316,9 @@ BookResponse book(@QueryFields List<String> fields) {
 
 `GET /book?fields=id,title,author[id,name]` selects `id`, `title`, `author.id`, and `author.name`. Nested brackets are supported. For example, `@QueryFields(excluding = "author.books")` prevents clients from selecting that path and its descendants, which can avoid expanding a large collection. Adding `.*` has the same effect. Invalid bracket syntax and explicit selections with no fields remaining after exclusions return HTTP 400.
 
-`excluding` limits the paths clients can select. It is not access control. Selecting a parent path can still return its default properties. Put any field that must never be returned in `RESPONSE.exclusions` in the metadata of the entity that declares it, so the generated Response has no such property.
+`excluding` also applies when fields are filled in by default: when the request has no `fields`, and when a client selects a parent path such as `author`, which returns the default properties of `author`. With `excluding = "author.internalNote"`, `GET /book?fields=author` returns the author without `internalNote`. The resolver passes the exclusions on to the Service as entries starting with `-` (for example `-author.internalNote`), so pass the list on unchanged. Clients cannot send such entries: a selected path that starts with `-` returns HTTP 400.
+
+`excluding` covers only the endpoint that declares it. Put any field that must never be returned in `RESPONSE.exclusions` in the metadata of the entity that declares it, so the generated Response has no such property and no endpoint can return it.
 
 ## Choose which layers to generate
 

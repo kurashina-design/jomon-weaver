@@ -1,7 +1,9 @@
 package @PACKAGE@;
 
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class ResponseFieldUtils {
 
@@ -14,6 +16,21 @@ public class ResponseFieldUtils {
 
     public static boolean isNotEmpty(ResponseField responseField) {
         return !isEmpty(responseField);
+    }
+
+    /** Returns the fields of this level that must not be returned, or an empty set. */
+    public static Set<String> excludedFields(ResponseField responseField) {
+        return responseField == null ? Set.of() : responseField.getExcludedFields();
+    }
+
+    /** Returns the properties to skip when copying: the ignored ones and the excluded ones. */
+    public static Set<String> ignoring(Set<String> ignored, Set<String> excludedFields) {
+        if (CollectionUtils.isEmpty(excludedFields)) {
+            return ignored;
+        }
+        var union = new HashSet<>(ignored);
+        union.addAll(excludedFields);
+        return union;
     }
 
     public static ResponseField build(List<String> fieldList) {

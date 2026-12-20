@@ -11,7 +11,7 @@ final class SupportGenerator {
     private static final Map<String, List<String>> DEPENDENCIES = Map.of(
             "AbstractEntityResponse", List.of("AbstractAuditResponse", "JomonQueryFieldsMvcConfiguration"),
             "JomonQueryFieldsMvcConfiguration", List.of("QueryFieldsArgumentResolver"),
-            "QueryFieldsArgumentResolver", List.of("QueryFields"),
+            "QueryFieldsArgumentResolver", List.of("QueryFields", "ResponseField"),
             "ResponseFieldUtils", List.of("ResponseField", "CollectionUtils"),
             "ResponseField", List.of("CollectionUtils"),
             "SortUtils", List.of("CollectionUtils"));

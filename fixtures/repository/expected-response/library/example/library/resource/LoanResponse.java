@@ -30,26 +30,26 @@ public class LoanResponse extends AbstractEntityResponse {
     public LoanResponse() {};
 
     public LoanResponse(Loan loan) {
-        rawConstructor(loan);
+        rawConstructor(loan, Set.of());
     }
 
-    private void rawConstructor(Loan loan) {
-        BeanUtils.copyProperties(loan, this, IGNORE_PROPERTY_SET);
+    private void rawConstructor(Loan loan, Set<String> excludedFields) {
+        BeanUtils.copyProperties(loan, this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));
     }
 
     public LoanResponse(Loan loan, ResponseField responseField) {;
         if (ResponseFieldUtils.isEmpty(responseField)) {
-            rawConstructor(loan);
+            rawConstructor(loan, ResponseFieldUtils.excludedFields(responseField));
             return;
         }
         Set<String> rootFields = responseField.getRootFields();
         if (CollectionUtils.isNotEmpty(rootFields)) {
-            rootFieldsConstructor(loan, rootFields);
+            rootFieldsConstructor(loan, rootFields, responseField.getExcludedFields());
         }
     }
-    private void rootFieldsConstructor(Loan loan, Collection<String> rootFields) {
+    private void rootFieldsConstructor(Loan loan, Collection<String> rootFields, Set<String> excludedFields) {
         if (rootFields.contains("ALL")) {
-            rawConstructor(loan);
+            rawConstructor(loan, excludedFields);
         } else {
             BeanUtils.copySpecificProperties(loan, this, rootFields, IGNORE_PROPERTY_SET);
         }

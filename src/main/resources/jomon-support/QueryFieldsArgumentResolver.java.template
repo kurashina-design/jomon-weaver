@@ -1,6 +1,7 @@
 package @PACKAGE@;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
@@ -30,14 +31,20 @@ public final class QueryFieldsArgumentResolver implements HandlerMethodArgumentR
         String value = request.getParameter(name);
         boolean fieldsSpecified = value != null && !value.isEmpty();
         if (value == null || value.isEmpty()) value = annotation.defaultValue();
+        var exclusions = Arrays.stream(annotation.excluding())
+                .map(path -> path.endsWith(".*") ? path.substring(0, path.length() - 2) : path).toList();
+        var markers = exclusions.stream().map(path -> ResponseField.EXCLUSION_PREFIX + path).toList();
         if (value.isEmpty()) {
             if (annotation.required()) throw new MissingServletRequestParameterException(name, "List");
-            return null;
+            return markers.isEmpty() ? null : markers;
         }
         try {
-            var exclusions = Arrays.stream(annotation.excluding())
-                    .map(path -> path.endsWith(".*") ? path.substring(0, path.length() - 2) : path).toList();
-            var withinDepth = normalizeBracketFields(value).stream()
+            var requested = normalizeBracketFields(value);
+            if (requested.stream().anyMatch(path -> path.startsWith(ResponseField.EXCLUSION_PREFIX)
+                    || path.contains("." + ResponseField.EXCLUSION_PREFIX))) {
+                throw malformed();
+            }
+            var withinDepth = requested.stream()
                     .filter(path -> annotation.maxDepth() >= 99
                             || path.chars().filter(c -> c == '.').count() <= annotation.maxDepth())
                     .toList();
@@ -47,7 +54,9 @@ public final class QueryFieldsArgumentResolver implements HandlerMethodArgumentR
             if (fieldsSpecified && !withinDepth.isEmpty() && selected.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No selectable " + name + " remain after exclusions");
             }
-            return selected;
+            var resolved = new ArrayList<String>(selected);
+            resolved.addAll(markers);
+            return List.copyOf(resolved);
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid " + name + " syntax", invalid);
         }

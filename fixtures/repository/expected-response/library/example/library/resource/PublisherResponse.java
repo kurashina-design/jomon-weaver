@@ -31,26 +31,26 @@ public class PublisherResponse extends AbstractEntityResponse {
     public PublisherResponse() {};
 
     public PublisherResponse(Publisher publisher) {
-        rawConstructor(publisher);
+        rawConstructor(publisher, Set.of());
     }
 
-    private void rawConstructor(Publisher publisher) {
-        BeanUtils.copyProperties(publisher, this, IGNORE_PROPERTY_SET);
+    private void rawConstructor(Publisher publisher, Set<String> excludedFields) {
+        BeanUtils.copyProperties(publisher, this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));
     }
 
     public PublisherResponse(Publisher publisher, ResponseField responseField) {;
         if (ResponseFieldUtils.isEmpty(responseField)) {
-            rawConstructor(publisher);
+            rawConstructor(publisher, ResponseFieldUtils.excludedFields(responseField));
             return;
         }
         Set<String> rootFields = responseField.getRootFields();
         if (CollectionUtils.isNotEmpty(rootFields)) {
-            rootFieldsConstructor(publisher, rootFields);
+            rootFieldsConstructor(publisher, rootFields, responseField.getExcludedFields());
         }
     }
-    private void rootFieldsConstructor(Publisher publisher, Collection<String> rootFields) {
+    private void rootFieldsConstructor(Publisher publisher, Collection<String> rootFields, Set<String> excludedFields) {
         if (rootFields.contains("ALL")) {
-            rawConstructor(publisher);
+            rawConstructor(publisher, excludedFields);
         } else {
             BeanUtils.copySpecificProperties(publisher, this, rootFields, IGNORE_PROPERTY_SET);
         }

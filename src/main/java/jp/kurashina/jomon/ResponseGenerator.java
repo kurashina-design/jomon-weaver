@@ -64,17 +64,20 @@ final class ResponseGenerator {
                 "private static final Set<String> IGNORE_PROPERTY_SET = Set.of(" + String.join(", ", constants) + ");",
                 "", "public " + name + "() {};", "",
                 "public " + name + "(" + entity + " " + instance + ") {",
-                "    rawConstructor(" + instance + ");", "}", "",
-                "private void rawConstructor(" + entity + " " + instance + ") {",
-                "    BeanUtils.copyProperties(" + instance + ", this, IGNORE_PROPERTY_SET);"));
+                "    rawConstructor(" + instance + ", Set.of());", "}", "",
+                "private void rawConstructor(" + entity + " " + instance + ", Set<String> excludedFields) {",
+                "    BeanUtils.copyProperties(" + instance
+                        + ", this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));"));
         stringLists.forEach((field, type) -> stringList(body, instance, field, type, false));
         body.addAll(List.of("}", "", "public " + name + "(" + entity + " " + instance
                         + ", ResponseField responseField) {;",
                 "    if (ResponseFieldUtils.isEmpty(responseField)) {",
-                "        rawConstructor(" + instance + ");", "        return;", "    }",
+                "        rawConstructor(" + instance + ", ResponseFieldUtils.excludedFields(responseField));",
+                "        return;", "    }",
                 "    Set<String> rootFields = responseField.getRootFields();",
                 "    if (CollectionUtils.isNotEmpty(rootFields)) {",
-                "        rootFieldsConstructor(" + instance + ", rootFields);", "    }"));
+                "        rootFieldsConstructor(" + instance + ", rootFields, responseField.getExcludedFields());",
+                "    }"));
         if (!nested.isEmpty()) {
             body.addAll(List.of("    for (String nestedFieldKey : responseField.getNestedFieldKeySet()) {",
                     "        ResponseField nestedField = responseField.getNestedField(nestedFieldKey);",
@@ -87,8 +90,8 @@ final class ResponseGenerator {
             body.addAll(List.of("        }", "    }"));
         }
         body.addAll(List.of("}", "private void rootFieldsConstructor(" + entity + " " + instance
-                        + ", Collection<String> rootFields) {",
-                "    if (rootFields.contains(\"ALL\")) {", "        rawConstructor(" + instance + ");",
+                        + ", Collection<String> rootFields, Set<String> excludedFields) {",
+                "    if (rootFields.contains(\"ALL\")) {", "        rawConstructor(" + instance + ", excludedFields);",
                 "    } else {", "        BeanUtils.copySpecificProperties(" + instance
                         + ", this, rootFields, IGNORE_PROPERTY_SET);"));
         stringLists.forEach((field, type) -> stringList(body, instance, field, type, true));
@@ -199,7 +202,8 @@ final class ResponseGenerator {
                     "            if (StringUtils.isNotEmpty(" + getter + ")) {", "        " + assignment,
                     "            }", "        }"));
         } else {
-            body.addAll(List.of("    if (StringUtils.isNotEmpty(" + getter + ")) {", "        " + assignment, "    }"));
+            body.addAll(List.of("    if (!excludedFields.contains(" + constant(field) + ") && StringUtils.isNotEmpty("
+                    + getter + ")) {", "        " + assignment, "    }"));
         }
     }
 

@@ -12,12 +12,22 @@ public class ResponseField implements Serializable {
     @Serial
     private static final long serialVersionUID = -8594377996552366427L;
 
+    /**
+     * Marks an entry of the field list as a path that must not be returned, as
+     * {@code QueryFields#excluding()} adds it. It also applies when a parent path
+     * or no selection expands to the default fields.
+     */
+    public static final String EXCLUSION_PREFIX = "-";
+
     private ResponseField() {}
 
     public ResponseField(List<String> fieldList) {
         if (CollectionUtils.isNotEmpty(fieldList)) {
+            var exclusions = new ArrayList<String>();
             for (String field : fieldList) {
-                if (!field.contains(".")) {
+                if (field.startsWith(EXCLUSION_PREFIX)) {
+                    exclusions.add(field.substring(EXCLUSION_PREFIX.length()));
+                } else if (!field.contains(".")) {
                     addField(field);
                     addRootField(field);
                 } else {
@@ -26,11 +36,43 @@ public class ResponseField implements Serializable {
                     addField(splitFields[0]);
                 }
             }
+            applyExclusions(exclusions);
             this.fieldList = fieldList;
         }
     }
 
+    private void applyExclusions(List<String> exclusions) {
+        var below = new LinkedHashMap<String, List<String>>();
+        for (String exclusion : exclusions) {
+            if (!exclusion.contains(".")) {
+                this.excludedFields.add(exclusion);
+                this.rootFields.remove(exclusion);
+            } else {
+                String[] splitFields = getSplitFields(exclusion);
+                below.computeIfAbsent(splitFields[0], key -> new ArrayList<>()).add(splitFields[1]);
+            }
+        }
+        below.forEach((fieldKey, paths) -> {
+            ResponseField nestedField = this.nestedFields.get(fieldKey);
+            if (nestedField == null && this.rootFields.remove(fieldKey)) {
+                // A selected parent expands to its default fields, less the exclusions below it.
+                nestedField = new ResponseField();
+                nestedField.addField(ALL);
+                nestedField.addRootField(ALL);
+                this.nestedFields.put(fieldKey, nestedField);
+            }
+            if (nestedField != null) {
+                nestedField.applyExclusions(paths);
+            }
+        });
+    }
+
+    private static final String ALL = "ALL";
+
     private Set<String> fields = new HashSet<>();
+    /** Fields of this level that must not be returned, even when the default fields are. */
+    @Getter
+    private Set<String> excludedFields = new HashSet<>();
     @Getter
     private Set<String> rootFields = new HashSet<>();
     private Map<String, ResponseField> nestedFields = new HashMap<>();

@@ -30,26 +30,26 @@ public class ZineResponse extends AbstractEntityResponse {
     public ZineResponse() {};
 
     public ZineResponse(Zine zine) {
-        rawConstructor(zine);
+        rawConstructor(zine, Set.of());
     }
 
-    private void rawConstructor(Zine zine) {
-        BeanUtils.copyProperties(zine, this, IGNORE_PROPERTY_SET);
+    private void rawConstructor(Zine zine, Set<String> excludedFields) {
+        BeanUtils.copyProperties(zine, this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));
     }
 
     public ZineResponse(Zine zine, ResponseField responseField) {;
         if (ResponseFieldUtils.isEmpty(responseField)) {
-            rawConstructor(zine);
+            rawConstructor(zine, ResponseFieldUtils.excludedFields(responseField));
             return;
         }
         Set<String> rootFields = responseField.getRootFields();
         if (CollectionUtils.isNotEmpty(rootFields)) {
-            rootFieldsConstructor(zine, rootFields);
+            rootFieldsConstructor(zine, rootFields, responseField.getExcludedFields());
         }
     }
-    private void rootFieldsConstructor(Zine zine, Collection<String> rootFields) {
+    private void rootFieldsConstructor(Zine zine, Collection<String> rootFields, Set<String> excludedFields) {
         if (rootFields.contains("ALL")) {
-            rawConstructor(zine);
+            rawConstructor(zine, excludedFields);
         } else {
             BeanUtils.copySpecificProperties(zine, this, rootFields, IGNORE_PROPERTY_SET);
         }

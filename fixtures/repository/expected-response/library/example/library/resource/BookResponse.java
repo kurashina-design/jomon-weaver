@@ -43,24 +43,24 @@ public class BookResponse extends AbstractEntityResponse {
     public BookResponse() {};
 
     public BookResponse(Book book) {
-        rawConstructor(book);
+        rawConstructor(book, Set.of());
     }
 
-    private void rawConstructor(Book book) {
-        BeanUtils.copyProperties(book, this, IGNORE_PROPERTY_SET);
-        if (StringUtils.isNotEmpty(book.getGenre())) {
+    private void rawConstructor(Book book, Set<String> excludedFields) {
+        BeanUtils.copyProperties(book, this, ResponseFieldUtils.ignoring(IGNORE_PROPERTY_SET, excludedFields));
+        if (!excludedFields.contains(GENRE) && StringUtils.isNotEmpty(book.getGenre())) {
             this.genre = Arrays.stream(book.getGenre().split(",")).map(String::trim).collect(Collectors.toList());
         }
     }
 
     public BookResponse(Book book, ResponseField responseField) {;
         if (ResponseFieldUtils.isEmpty(responseField)) {
-            rawConstructor(book);
+            rawConstructor(book, ResponseFieldUtils.excludedFields(responseField));
             return;
         }
         Set<String> rootFields = responseField.getRootFields();
         if (CollectionUtils.isNotEmpty(rootFields)) {
-            rootFieldsConstructor(book, rootFields);
+            rootFieldsConstructor(book, rootFields, responseField.getExcludedFields());
         }
         for (String nestedFieldKey : responseField.getNestedFieldKeySet()) {
             ResponseField nestedField = responseField.getNestedField(nestedFieldKey);
@@ -80,9 +80,9 @@ public class BookResponse extends AbstractEntityResponse {
             }
         }
     }
-    private void rootFieldsConstructor(Book book, Collection<String> rootFields) {
+    private void rootFieldsConstructor(Book book, Collection<String> rootFields, Set<String> excludedFields) {
         if (rootFields.contains("ALL")) {
-            rawConstructor(book);
+            rawConstructor(book, excludedFields);
         } else {
             BeanUtils.copySpecificProperties(book, this, rootFields, IGNORE_PROPERTY_SET);
             if (rootFields.contains(GENRE)) {

@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Search takes one `query` parameter in Repository methods instead of one parameter per searched field, and a null, empty, or blank term no longer filters. Before, a null term matched no rows, and an empty term dropped rows whose searched fields were all null.
 - Search matches the term literally: the Service trims it and escapes `%`, `_`, and `!` with the generated `SearchTerms.contains`, and the query uses `ESCAPE '!'`.
 - A filter field named `query` together with `searchable_fields` is rejected with the file name, because the search term uses that name.
+- `@QueryFields(excluding = …)` now also applies to the default fields: when the request has no `fields`, when it selects `ALL`, and when it selects a parent path such as `author`. Before, `fields=author` still returned an excluded `author.internalNote`. The resolved list carries the exclusions as entries starting with `-`, and is no longer null when the request has no `fields` but the endpoint declares exclusions. A selected path starting with `-` returns HTTP 400.
+- Generated Response classes take the excluded fields in `rawConstructor` and `rootFieldsConstructor`, using the new `ResponseField.getExcludedFields()` and `ResponseFieldUtils.ignoring`.
 
 ### Removed
 

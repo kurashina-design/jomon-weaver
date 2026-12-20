@@ -10,7 +10,6 @@ import example.library.domain.Author;
 import example.library.repository.AuthorRepository;
 import example.library.resource.AuthorResponse;
 import example.library.support.CollectionUtils;
-import example.library.support.PaginationHelper;
 import example.library.support.ResponseField;
 import example.library.support.ResponseFieldUtils;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +31,6 @@ import static example.library.domain.Author_.*;
 public class AuthorServiceImpl implements AuthorService {
 
     private final AuthorRepository authorRepository;
-    private final PaginationHelper<Author, AuthorResponse> paginationHelper = new PaginationHelper<>();
 
     @Override
     @Transactional(readOnly = true)

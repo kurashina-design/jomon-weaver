@@ -2,49 +2,57 @@ package @PACKAGE@;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 
 import java.util.List;
-import java.util.Map;
+import java.util.StringJoiner;
 
+/**
+ * One page of results. Page numbers are zero-based, as in Spring Data's {@link Page}.
+ */
 @Data
-@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class Pagination<T> {
 
-    private String q;
+    private List<T> content;
 
-    private boolean empty;
+    /** The zero-based page number, as in {@link Page#getNumber()}. */
+    private int number;
 
-    private int totalPages;
+    private int size;
 
     private long totalElements;
 
-    private int currentPageNumber;
-
-    private Integer nextPageNumber;
-
-    private Integer prevPageNumber;
-
-    private int perPage;
-
-    private long offset;
-
-    private String sort;
-
-    private String sortAbs;
-
-    private Map<String, Sort.Direction> sortMap;
-
-    private int currentNumberOfElements;
-
-    private CurrentNumberOfElementsMap currentNumberOfElementsMap;
-
-    private boolean hasPrevious;
+    private int totalPages;
 
     private boolean hasNext;
 
-    private List<String> fields;
+    private boolean hasPrevious;
 
-    private List<T> content;
+    /** The sort order in the request's form, such as {@code -publishedAt,title}; absent when unsorted. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String sort;
+
+    public static <T> Pagination<T> of(Page<?> page, List<T> content) {
+        Pagination<T> pagination = new Pagination<>();
+        pagination.setContent(content);
+        pagination.setNumber(page.getNumber());
+        pagination.setSize(page.getSize());
+        pagination.setTotalElements(page.getTotalElements());
+        pagination.setTotalPages(page.getTotalPages());
+        pagination.setHasNext(page.hasNext());
+        pagination.setHasPrevious(page.hasPrevious());
+        pagination.setSort(sort(page.getSort()));
+        return pagination;
+    }
+
+    private static String sort(Sort sort) {
+        if (sort.isUnsorted()) return null;
+        StringJoiner joiner = new StringJoiner(",");
+        for (Sort.Order order : sort) {
+            joiner.add(order.isDescending() ? "-" + order.getProperty() : order.getProperty());
+        }
+        return joiner.toString();
+    }
 
 }

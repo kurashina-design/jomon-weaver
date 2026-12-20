@@ -94,6 +94,7 @@ final class RepositoryPagination {
             } else if (!setting.isMissingNode() && !setting.isNull()) {
                 throw new IllegalArgumentException("searchable_fields must be a boolean or field array: " + path);
             }
+            rejectSearchNameClash(filter, search, path);
             requests.add(new PaginationRequest("SERVICE_PAGINATION", filter, search, derived, debugSearch));
         }
         for (JsonNode configuration : instructions(metadata, "SERVICE_PAGINATION_COMBINATIONS", path)) {
@@ -136,6 +137,7 @@ final class RepositoryPagination {
                         var search = searches ? globalSearchFields(metadata, types, path)
                                 : List.<String>of();
                         var derived = search.stream().filter(name -> !sorted.contains(name)).toList();
+                        rejectSearchNameClash(filter, search, path);
                         requests.add(new PaginationRequest("SERVICE_PAGINATION_COMBINATIONS", filter, search, derived,
                                 searches ? pythonList(derived) : "False"));
                     }
@@ -143,6 +145,13 @@ final class RepositoryPagination {
             }
         }
         return requests;
+    }
+
+    private static void rejectSearchNameClash(PageFilter filter, List<String> search, Path path) {
+        if (filter.equal().contains(RepositoryQueries.SEARCH_PARAMETER)
+                && search.stream().anyMatch(name -> !filter.excludes(name))) {
+            throw RepositoryQueries.searchNameClash(path);
+        }
     }
 
     private static PageFilter pageFilter(JsonNode instruction, Map<String, String> types, Path path) {
@@ -166,6 +175,7 @@ final class RepositoryPagination {
                     .filter(name -> !filter.excludes(name)).toList();
             boolean identifier = trueOption(instruction, "identifier", path)
                     || trueOption(instruction, "with_identifier", path);
+            rejectSearchNameClash(filter, search, path);
             page(pages, "PAGINATION", entity, id, types, search, identifier, filter);
         }
         return pages.inOrder();
@@ -175,9 +185,9 @@ final class RepositoryPagination {
         var namesAtArity = new HashMap<Integer, List<String>>();
         var collisions = new HashSet<Integer>();
         for (var fields : fieldLists) {
-            List<String> first = namesAtArity.putIfAbsent(fields.size(), fields);
+            List<String> first = namesAtArity.putIfAbsent(searchArity(fields), fields);
             if (first != null && !first.equals(fields)) {
-                collisions.add(fields.size());
+                collisions.add(searchArity(fields));
             }
         }
         return collisions;
@@ -199,12 +209,12 @@ final class RepositoryPagination {
             if (graphs.isEmpty()) {
                 continue;
             }
-            if (filter.equal().isEmpty() || !pageCollisions.contains(request.derivedSearch().size())) {
+            if (filter.equal().isEmpty() || !pageCollisions.contains(searchArity(request.derivedSearch()))) {
                 page(pages, request.key(), entity, id, types, request.derivedSearch(), true, PageFilter.NONE);
             }
             page(pages, request.key(), entity, id, types, List.of(), true, PageFilter.NONE);
             var search = request.reloadSearch(id);
-            boolean collision = !filter.equal().isEmpty() && reloadCollisions.contains(search.size());
+            boolean collision = !filter.equal().isEmpty() && reloadCollisions.contains(searchArity(search));
             for (Graph variant : variants) {
                 reload(reloads, request.key(), entity, id, types.get(id), collision ? List.of() : search,
                         collision ? "False" : request.reloadSearchComment(), variant);
@@ -276,7 +286,12 @@ final class RepositoryPagination {
     }
 
     private static String searchArguments(List<String> search) {
-        return search.stream().map(name -> ", String " + name).collect(Collectors.joining());
+        return search.isEmpty() ? "" : ", String " + RepositoryQueries.SEARCH_PARAMETER;
+    }
+
+    /** Searched fields share one parameter, so any two non-empty searches have the same signature. */
+    private static int searchArity(List<String> search) {
+        return search.isEmpty() ? 0 : 1;
     }
 
     private static String searchMetadata(List<String> search) {

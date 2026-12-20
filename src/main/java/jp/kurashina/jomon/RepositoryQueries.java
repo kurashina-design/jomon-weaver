@@ -329,7 +329,7 @@ final class RepositoryQueries {
                     .filter(field -> !excluded.contains(field)).toList();
             if (!search.isEmpty()) {
                 predicates.add(searchPredicate(search));
-                search.forEach(field -> arguments.add("String " + field));
+                addSearchArgument(arguments, path);
             }
             if (trueOption(instruction, "sort", path)) {
                 arguments.add("Sort sort");
@@ -381,7 +381,9 @@ final class RepositoryQueries {
             var graphs = selectGraphs.resolve(setting);
             var arguments = new ArrayList<String>();
             arguments.add("Collection<" + types.get(field) + "> " + argument);
-            search.forEach(name -> arguments.add("String " + name));
+            if (!search.isEmpty()) {
+                addSearchArgument(arguments, path);
+            }
             if (sorted) {
                 arguments.add("Sort sort");
             }
@@ -765,9 +767,30 @@ final class RepositoryQueries {
         };
     }
 
+    /**
+     * A contains search over the given fields with one {@code query} parameter. A null or empty term matches
+     * every row, including rows whose searched fields are null. {@code !} escapes {@code %}, {@code _}, and
+     * itself in the term; the generated Service escapes the term with {@code SearchTerms.contains}.
+     */
     static String searchPredicate(List<String> search) {
-        return search.stream().map(name -> "a." + name + " LIKE CONCAT('%', :" + name + ", '%')")
+        return ":" + SEARCH_PARAMETER + " IS NULL OR :" + SEARCH_PARAMETER + " = '' OR "
+                + search.stream().map(name -> "a." + name + " LIKE CONCAT('%', :" + SEARCH_PARAMETER + ", '%') ESCAPE '!'")
                 .collect(Collectors.joining(" OR "));
+    }
+
+    static final String SEARCH_PARAMETER = "query";
+
+    static void addSearchArgument(List<String> arguments, Path path) {
+        if (arguments.stream().anyMatch(argument -> argument.endsWith(" " + SEARCH_PARAMETER))) {
+            throw searchNameClash(path);
+        }
+        arguments.add("String " + SEARCH_PARAMETER);
+    }
+
+    static IllegalArgumentException searchNameClash(Path path) {
+        return new IllegalArgumentException(path + ": a filter field named \"" + SEARCH_PARAMETER
+                + "\" cannot be combined with searchable_fields, because the search term is passed as \""
+                + SEARCH_PARAMETER + "\". Rename the field or remove searchable_fields.");
     }
 
     private static QueryMethod method(String key, String details, Graph graph, String query, String signature) {

@@ -40,7 +40,7 @@ public interface AuthorRepository extends JpaRepository<Author, Long> {
     List<Author> findAllWithBooksByPenName(String penName, Sort sort);
 
     @EntityGraph(attributePaths = { "books.author" }, type = EntityGraph.EntityGraphType.FETCH)
-    @Query("SELECT a FROM Author a WHERE (a.penName IN :penNames) AND (a.name LIKE CONCAT('%', :name, '%'))")
-    List<Author> findAllWithBooksByPenNameIn(Collection<String> penNames, String name, Sort sort);
+    @Query("SELECT a FROM Author a WHERE (a.penName IN :penNames) AND (:query IS NULL OR :query = '' OR a.name LIKE CONCAT('%', :query, '%') ESCAPE '!')")
+    List<Author> findAllWithBooksByPenNameIn(Collection<String> penNames, String query, Sort sort);
 
 }

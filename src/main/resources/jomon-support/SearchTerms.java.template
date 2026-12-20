@@ -1,0 +1,17 @@
+package @PACKAGE@;
+
+/**
+ * Prepares a search term for the generated contains search.
+ */
+public final class SearchTerms {
+    private SearchTerms() {}
+
+    /**
+     * Returns the term with surrounding whitespace removed and {@code !}, {@code %}, and {@code _} escaped
+     * with {@code !}, so that it matches literally. Returns null for a null or blank term, which matches every row.
+     */
+    public static String contains(String term) {
+        if (term == null || term.isBlank()) return null;
+        return term.strip().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+}

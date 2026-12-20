@@ -294,6 +294,30 @@ class GeneratedLibraryRuntimeTest {
     }
 
     @Test
+    void treatsAMissingOrBlankSearchTermAsNoSearch() {
+        transactions.executeWithoutResult(status -> entityManager
+                .createQuery("update Book b set b.title = null, b.genre = null where b.id = 4").executeUpdate());
+        for (String none : java.util.Arrays.asList(null, "", "   ")) {
+            assertThat(books.findAllByAuthorId(10L, none, List.of("id"), List.of("id")))
+                    .as("term %s", none).extracting(BookResponse::getId).containsExactly(1L, 2L, 3L, 4L);
+        }
+        assertThat(books.paginationByAuthorIdPublishedAtIsNotNull(PageRequest.of(0, 10), 10L, null, List.of("id"))
+                .getTotalElements()).isEqualTo(3);
+        assertThat(books.findAllByAuthorId(10L, " tan ", List.of("id"), List.of("id")))
+                .extracting(BookResponse::getId).containsExactly(3L);
+    }
+
+    @Test
+    void matchesWildcardCharactersLiterally() {
+        transactions.executeWithoutResult(status -> entityManager
+                .createQuery("update Book b set b.title = '100% Atlas_!' where b.id = 2").executeUpdate());
+        for (String literal : List.of("%", "_", "!", "0% A", "s_!")) {
+            assertThat(books.findAllByAuthorId(10L, literal, List.of("id"), List.of("id")))
+                    .as("term %s", literal).extracting(BookResponse::getId).containsExactly(2L);
+        }
+    }
+
+    @Test
     void copiesOnlySelectedPropertiesAndParsesACommaSeparatedField() {
         var result = books.findByAuthorId(20L, List.of("genre", "author.name"));
         assertThat(result.getTitle()).isNull();

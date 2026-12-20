@@ -194,7 +194,7 @@ final class ServiceImplGenerator {
         }
         ServiceGenerator.responseArguments(signatureArgs, instruction);
         if (truth(instruction.path("searchable_fields"))) {
-            for (int i = 0; i < ServiceGenerator.searchableCount(metadata, instruction, types); i++) repoArgs.add("query");
+            if (ServiceGenerator.searchableCount(metadata, instruction, types) > 0) repoArgs.add("SearchTerms.contains(query)");
         }
         boolean sort = instruction.path("sort").booleanValue();
         if (sort) repoArgs.add("sort");
@@ -227,7 +227,7 @@ final class ServiceImplGenerator {
                 .filter(field -> parts.arguments().stream().map(ServiceImplGenerator::argumentName).noneMatch(field::equals)).toList();
         if (!search.isEmpty()) {
             signature.add("String query");
-            search.forEach(field -> arguments.add("query"));
+            arguments.add("SearchTerms.contains(query)");
         }
         signature.add("List<String> fieldList");
         String suffix = parts.suffix();
@@ -278,7 +278,8 @@ final class ServiceImplGenerator {
                 "lombok.extern.slf4j.Slf4j", "org.springframework.stereotype.Service",
                 "org.springframework.transaction.annotation.Transactional"));
         var symbols = Map.of("Optional<", "java.util.Optional", "ResponseFieldUtils.", SupportGenerator.packageFor(pkg) + ".ResponseFieldUtils",
-                "SortUtils.", SupportGenerator.packageFor(pkg) + ".SortUtils", "Sort sort", "org.springframework.data.domain.Sort",
+                "SortUtils.", SupportGenerator.packageFor(pkg) + ".SortUtils",
+                "SearchTerms.", SupportGenerator.packageFor(pkg) + ".SearchTerms", "Sort sort", "org.springframework.data.domain.Sort",
                 "Pagination<", SupportGenerator.packageFor(pkg) + ".Pagination", "Pageable pageable", "org.springframework.data.domain.Pageable",
                 "Page<", "org.springframework.data.domain.Page", "new PageImpl<", "org.springframework.data.domain.PageImpl");
         String content = String.join("\n", body);

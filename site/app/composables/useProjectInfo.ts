@@ -4,7 +4,11 @@ export const projectInfo = {
   repository,
   links: {
     github: repository,
+    mavenCentral: 'https://central.sonatype.com/artifact/jp.kurashina/jomon-weaver-maven-plugin',
+    changelog: `${repository}/blob/main/CHANGELOG.md`,
     issues: `${repository}/issues`,
+    security: `${repository}/security/policy`,
+    contributing: `${repository}/blob/main/CONTRIBUTING.md`,
     license: `${repository}/blob/main/LICENSE`,
     exception: `${repository}/blob/main/GENERATED-CODE-EXCEPTION.md`,
   },

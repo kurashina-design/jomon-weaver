@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - site/**
+      - schema/**
       - pom.xml
       - .github/workflows/pages.yml
   workflow_dispatch:

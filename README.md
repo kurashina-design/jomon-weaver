@@ -5,7 +5,7 @@
 
 Jomon Weaver is a Maven plugin. It reads your JPA entities and a short JSON metadata object beside each one, and writes Repository interfaces, Service interfaces, Service implementations, and Response classes. The queries are plain JPQL that you can read. The same input always produces the same Java sources, and a check mode fails the build when the generated code drifts from its input.
 
-> **Status:** 0.x. The first release, 0.1.0, is being prepared for Maven Central. Until it is published, build the plugin from this repository with `mvn install`. Breaking changes can still happen in minor versions before 1.0.0.
+> **Status:** 0.x. The first release, 0.1.0, is available from Maven Central. Breaking changes can still happen in minor versions before 1.0.0.
 
 ## Why Jomon Weaver
 
@@ -150,7 +150,7 @@ Put your entities in a package ending in `.domain`, such as `example.library.dom
   </parent>
   <groupId>example.library</groupId>
   <artifactId>library-example</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.0.1-SNAPSHOT</version>
   <properties>
     <java.version>21</java.version>
   </properties>
@@ -197,7 +197,7 @@ Put your entities in a package ending in `.domain`, such as `example.library.dom
       <plugin>
         <groupId>jp.kurashina</groupId>
         <artifactId>jomon-weaver-maven-plugin</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.1.0</version>
         <configuration>
           <entityDirectory>${project.basedir}/src/main/java/example/library/domain</entityDirectory>
         </configuration>

@@ -11,9 +11,9 @@
     "copied": "コピーしました"
   },
   "hero": {
-    "badge": "Maven プラグイン · 公開前",
-    "title": "同じ Entity と同じメタ情報から、同じ Spring Data JPA のコードを。",
-    "description": "Jomon Weaver は、Spring Data JPA 向けの、規約に沿ったソースコードビルダーです。Entity と小さな JSON のメタ情報から、Repository、Service、Service の実装、Response クラスを生成します。人が実行しても AI が実行しても、同じ Java のソースができます。",
+    "badge": "Maven プラグイン · {version}",
+    "title": "規約を備えた Spring\u00a0Data\u00a0JPA 向け\u200bソースコードビルダー。",
+    "description": "Entity と JSON のメタ情報から、REST API を支える4つの層を生成します。",
     "points": {
       "same": "同じ入力からは、バイト単位で同じ出力",
       "layers": "1つの Entity から Repository・Service・ServiceImpl・Response",
@@ -21,7 +21,8 @@
     },
     "start": "はじめる",
     "github": "GitHub で見る",
-    "status": "v{version} · Java {java} 以上 · Apache-2.0"
+    "status": "Java {java} 以上 · Apache-2.0",
+    "subtitle": "人も AI も、同じ規約で、同じソースが織り上がる。"
   },
   "why": {
     "headline": "なぜ",
@@ -101,12 +102,11 @@
     "description": "Entity のあるフォルダをプラグインに指定し、generate-sources のフェーズで実行します。",
     "compile": "コードを生成し、プロジェクトのほかのコードと一緒にコンパイルします。",
     "check": "CI では、生成済みのファイルが今の入力から作られるものと違うときに失敗します。",
-    "notPublished": "プラグインはまだ Maven Central に公開していません。公開までは、リポジトリから mvn install でビルドしてください。",
     "link": "詳しい手順を読む"
   },
   "project": {
     "headline": "プロジェクト",
-    "title": "オープンソース、最初の公開の前",
+    "title": "オープンソースとリリース",
     "description": "Jomon Weaver は Kurashina Design がオープンに開発し、Apache License 2.0 で公開しています。1.0 までは、生成するコードやメタ情報の形式が変わることがあります。変更は版ごとに記録します。",
     "version": "版",
     "coordinates": "Maven の座標",
@@ -114,7 +114,11 @@
     "requirementsValue": "JDK {java} 以上、Maven 3.9、Spring Data JPA",
     "links": {
       "github": "GitHub",
+      "mavenCentral": "Maven Central",
+      "changelog": "変更履歴",
       "issues": "Issues",
+      "security": "セキュリティポリシー",
+      "contributing": "開発への参加",
       "license": "ライセンス"
     },
     "license": "ライセンス",

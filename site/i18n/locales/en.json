@@ -11,9 +11,9 @@
     "copied": "Copied"
   },
   "hero": {
-    "badge": "Maven plugin · Pre-release",
-    "title": "Same entities, same metadata, same Spring Data JPA code.",
-    "description": "Jomon Weaver is an opinionated source code builder for Spring Data JPA. It generates Repository interfaces, Services, Service implementations, and Response classes from your entities and a small JSON metadata file. Whoever runs it, a person or an AI agent, gets the same Java sources.",
+    "badge": "Maven plugin · {version}",
+    "title": "An opinionated source code builder for Spring Data JPA.",
+    "description": "Generate the four layers behind a REST API from entities and JSON metadata.",
     "points": {
       "same": "Same input, byte-for-byte the same output",
       "layers": "Repository, Service, ServiceImpl and Response from one entity",
@@ -21,7 +21,8 @@
     },
     "start": "Get started",
     "github": "View on GitHub",
-    "status": "v{version} · Java {java}+ · Apache-2.0"
+    "status": "Java {java}+ · Apache-2.0",
+    "subtitle": "Same conventions, whoever writes the code — human or AI."
   },
   "why": {
     "headline": "Why",
@@ -101,12 +102,11 @@
     "description": "Point the plugin at the folder that holds your entities and bind it to generate-sources.",
     "compile": "Generates the code and compiles it with the rest of your project.",
     "check": "In CI: fails when the generated files differ from what the current input produces.",
-    "notPublished": "The plugin is not yet published to Maven Central. Until it is, build it from the repository with mvn install.",
     "link": "Read the full guide"
   },
   "project": {
     "headline": "Project",
-    "title": "Open source, before its first release",
+    "title": "Open source and releases",
     "description": "Jomon Weaver is developed in the open by Kurashina Design and licensed under the Apache License 2.0. Until 1.0, the generated code and metadata format may still change; changes are recorded with each release.",
     "version": "Version",
     "coordinates": "Maven coordinates",
@@ -114,7 +114,11 @@
     "requirementsValue": "JDK {java}+, Maven 3.9, Spring Data JPA",
     "links": {
       "github": "GitHub",
+      "mavenCentral": "Maven Central",
+      "changelog": "Changelog",
       "issues": "Issues",
+      "security": "Security policy",
+      "contributing": "Contributing",
       "license": "License"
     },
     "license": "License",

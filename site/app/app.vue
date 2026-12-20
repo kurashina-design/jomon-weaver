@@ -30,7 +30,7 @@ const items = computed(() => [
   { label: t('nav.docs'), to: localePath('/docs/metadata'), active: route.path.includes('/docs/') && !route.path.endsWith('/docs/getting-started') },
 ])
 
-const footerLinks = computed(() => (['github', 'issues', 'license'] as const)
+const footerLinks = computed(() => (['github', 'mavenCentral', 'changelog', 'issues', 'security', 'contributing', 'license'] as const)
   .map(key => ({ label: t(`project.links.${key}`), to: projectInfo.links[key] })))
 
 const { docsNavigation } = await useSiteNavigation()

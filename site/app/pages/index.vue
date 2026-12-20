@@ -19,9 +19,12 @@ public class Book {
     @Id
     private Long id;
     private String title;
-    private Long authorId;
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id")
     private Author author;
+    @Column(name = "author_id",
+            insertable = false, updatable = false)
+    private Long authorId;
 }`
 
 const metadataCode = `{
@@ -41,7 +44,7 @@ const pomCode = computed(() => `<plugin>
   <artifactId>${plugin.artifactId}</artifactId>
   <version>${plugin.version}</version>
   <configuration>
-    <entityDirectory>\${project.basedir}/src/main/java/com/example/domain</entityDirectory>
+    <entityDirectory>\${project.basedir}/src/main/java/example/library/domain</entityDirectory>
   </configuration>
   <executions>
     <execution>
@@ -75,15 +78,23 @@ const features = computed(() =>
   <div>
     <UPageHero
       :title="t('hero.title')"
-      :description="t('hero.description')"
       orientation="horizontal"
-      :ui="{ title: 'text-3xl sm:text-4xl lg:text-5xl leading-tight', description: 'text-base sm:text-lg' }"
+      :ui="{ title: 'hero-title text-3xl sm:text-4xl lg:text-5xl leading-tight', description: 'text-base sm:text-lg' }"
     >
       <template #headline>
         <UBadge
-          :label="t('hero.badge')"
+          :label="t('hero.badge', { version: plugin.version })"
           variant="subtle"
         />
+      </template>
+
+      <template #description>
+        <p class="hero-subtitle font-semibold text-highlighted">
+          {{ t('hero.subtitle') }}
+        </p>
+        <p class="mt-2">
+          {{ t('hero.description') }}
+        </p>
       </template>
 
       <template #links>
@@ -120,7 +131,7 @@ const features = computed(() =>
             />
           </div>
           <p class="text-sm text-muted">
-            {{ t('hero.status', { version: plugin.version, java: plugin.java }) }}
+            {{ t('hero.status', { java: plugin.java }) }}
           </p>
         </div>
       </template>
@@ -217,7 +228,7 @@ const features = computed(() =>
     >
       <div class="grid gap-6 lg:grid-cols-2">
         <CodeBlock
-          filename="pom.xml"
+          filename="pom.xml · plugin"
           :code="pomCode"
           copyable
         />
@@ -236,12 +247,6 @@ const features = computed(() =>
           <p class="text-sm text-toned">
             {{ t('quickStart.check') }}
           </p>
-          <UAlert
-            :description="t('quickStart.notPublished')"
-            icon="i-lucide-info"
-            color="neutral"
-            variant="subtle"
-          />
         </div>
       </div>
     </UPageSection>

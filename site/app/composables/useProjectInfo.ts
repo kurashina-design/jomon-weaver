@@ -14,7 +14,7 @@ export const projectInfo = {
   },
 } as const
 
-/** The plugin's Maven coordinates and Java release, read from pom.xml at build time. */
+/** The plugin's Maven coordinates and Java release from pom.xml, and the latest released version from CHANGELOG.md, read at build time. */
 export function usePluginInfo() {
   return useRuntimeConfig().public.plugin as {
     groupId: string

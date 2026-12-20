@@ -14,6 +14,13 @@ const pomValue = (tag: string) => {
   return value
 }
 
+// The site documents the latest published release, not the development
+// version in pom.xml: the newest version heading in CHANGELOG.md.
+const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+const releasedVersion = changelog.match(/^## \[(\d+\.\d+\.\d+)\]/m)?.[1]
+if (!releasedVersion)
+  throw new Error('CHANGELOG.md has no released version heading')
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   modules: ['@nuxt/ui', '@nuxt/content', '@nuxtjs/i18n'],
@@ -34,7 +41,7 @@ export default defineNuxtConfig({
       plugin: {
         groupId: pomValue('groupId'),
         artifactId: pomValue('artifactId'),
-        version: pomValue('version'),
+        version: releasedVersion,
         java: pomValue('maven.compiler.release'),
       },
     },

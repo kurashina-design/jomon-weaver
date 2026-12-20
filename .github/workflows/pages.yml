@@ -6,6 +6,7 @@ on:
     paths:
       - site/**
       - schema/**
+      - CHANGELOG.md
       - pom.xml
       - .github/workflows/pages.yml
   workflow_dispatch:

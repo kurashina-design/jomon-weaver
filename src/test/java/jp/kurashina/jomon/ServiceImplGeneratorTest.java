@@ -60,6 +60,35 @@ class ServiceImplGeneratorTest {
         }
     }
 
+    @Test
+    void rejectsAFilterFieldNamedLikeTheSearchTerm(@TempDir Path directory) throws IOException {
+        for (String instruction : new String[] {
+                "\"SERVICE_FIND_ALL\": [{\"by_fields\": [\"query\"], \"searchable_fields\": [\"title\"]}]",
+                "\"SERVICE_PAGINATION\": [{\"by_fields\": [\"query\"], \"searchable_fields\": [\"title\"]}]"}) {
+            Path source = directory.resolve("Ticket.java");
+            Files.writeString(source, """
+                    package example.desk.domain;
+
+                    import jakarta.persistence.Entity;
+                    import jakarta.persistence.Id;
+
+                    @Entity
+                    public class Ticket {
+                        /* [REPOSITORY] { %s } [/REPOSITORY] */
+                        @Id
+                        private Long id;
+                        private String query;
+                        private String title;
+                    }
+                    """.formatted(instruction));
+            var error = org.junit.jupiter.api.Assertions.assertThrows(Exception.class,
+                    () -> RepositoryGenerator.plan(source, false, true, true, true), instruction);
+            String messages = "";
+            for (Throwable cause = error; cause != null; cause = cause.getCause()) messages += cause.getMessage() + "\n";
+            assertTrue(messages.contains("a filter field named \"query\""), messages);
+        }
+    }
+
     private int mismatch(Path reference, String actual) throws IOException {
         return java.util.Arrays.mismatch(Files.readAllBytes(reference),
                 actual.getBytes(java.nio.charset.StandardCharsets.UTF_8));

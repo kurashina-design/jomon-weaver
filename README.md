@@ -101,11 +101,11 @@ Part of the generated `BookRepository`:
 Book findByAuthorId(Long authorId);
 
 @EntityGraph(attributePaths = { "author" }, type = EntityGraph.EntityGraphType.FETCH)
-@Query("SELECT a FROM Book a WHERE (a.authorId = :authorId) AND (a.title LIKE CONCAT('%', :title, '%') OR a.genre LIKE CONCAT('%', :genre, '%'))")
-List<Book> findAllWithAuthorByAuthorId(Long authorId, String title, String genre, Sort sort);
+@Query("SELECT a FROM Book a WHERE (a.authorId = :authorId) AND (:query IS NULL OR :query = '' OR a.title LIKE CONCAT('%', :query, '%') ESCAPE '!' OR a.genre LIKE CONCAT('%', :query, '%') ESCAPE '!')")
+List<Book> findAllWithAuthorByAuthorId(Long authorId, String query, Sort sort);
 
-@Query("SELECT a.id FROM Book a WHERE (a.genre = :genre) AND (a.title LIKE CONCAT('%', :title, '%'))")
-Page<Long> fetchPageOfIdsByGenre(Pageable pageable, String genre, String title);
+@Query("SELECT a.id FROM Book a WHERE (a.genre = :genre) AND (:query IS NULL OR :query = '' OR a.title LIKE CONCAT('%', :query, '%') ESCAPE '!')")
+Page<Long> fetchPageOfIdsByGenre(Pageable pageable, String genre, String query);
 ```
 
 Part of the generated `BookService`:
@@ -118,12 +118,14 @@ List<BookResponse> findAllByAuthorId(Long authorId, String query, List<String> f
 Pagination<BookResponse> paginationByGenre(Pageable pageable, String genre, String query, List<String> fieldList);
 ```
 
-The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order. Paging follows Spring Data: the Service takes a `Pageable`, and the `Pagination` it returns counts pages from zero, as the request does. A controller passes Spring's `Pageable` through unchanged:
+The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order.
+
+`query` searches every field in `searchable_fields` for the text, and a row matches when any of them contains it. A null, empty, or blank `query` does not filter at all, so omitting the parameter returns every row, including rows whose searched fields are null. The Service trims the text and matches `%` and `_` literally. A Repository method takes the same single `query` parameter; when you call it directly, pass the text through `SearchTerms.contains` from `<root>.support` to get the same matching. Paging follows Spring Data: the Service takes a `Pageable`, and the `Pagination` it returns counts pages from zero, as the request does. A controller passes Spring's `Pageable` through unchanged:
 
 ```java
 @GetMapping("/books")
 Pagination<BookResponse> books(Pageable pageable, @RequestParam String genre,
-        @RequestParam(defaultValue = "") String query, @QueryFields List<String> fields) {
+        @RequestParam(required = false) String query, @QueryFields List<String> fields) {
     return books.paginationByGenre(pageable, genre, query, fields);
 }
 ```

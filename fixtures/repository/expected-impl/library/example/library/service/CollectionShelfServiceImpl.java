@@ -13,6 +13,7 @@ import example.library.support.CollectionUtils;
 import example.library.support.Pagination;
 import example.library.support.ResponseField;
 import example.library.support.ResponseFieldUtils;
+import example.library.support.SearchTerms;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -54,7 +55,7 @@ public class CollectionShelfServiceImpl implements CollectionShelfService {
     @Transactional(readOnly = true)
     public Pagination<CollectionShelfResponse> pagination(Pageable pageable, String query, List<String> fieldList) {
         ResponseField responseField = ResponseFieldUtils.build(fieldList);
-        Page<CollectionShelf> page = collectionShelfRepository.fetchPage(pageable, query, query);
+        Page<CollectionShelf> page = collectionShelfRepository.fetchPage(pageable, SearchTerms.contains(query));
         return Pagination.of(page, getCollectionShelfResponseList(page.getContent(), responseField));
     }
 

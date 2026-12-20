@@ -20,10 +20,10 @@ public interface CollectionShelfRepository extends JpaRepository<CollectionShelf
     @Query("SELECT a FROM CollectionShelf a WHERE a.label = :label")
     CollectionShelf findByLabel(String label);
 
-    @Query("SELECT a FROM CollectionShelf a WHERE a.aisle LIKE CONCAT('%', :aisle, '%') OR a.label LIKE CONCAT('%', :label, '%')")
-    Page<CollectionShelf> fetchPage(Pageable pageable, String aisle, String label);
+    @Query("SELECT a FROM CollectionShelf a WHERE :query IS NULL OR :query = '' OR a.aisle LIKE CONCAT('%', :query, '%') ESCAPE '!' OR a.label LIKE CONCAT('%', :query, '%') ESCAPE '!'")
+    Page<CollectionShelf> fetchPage(Pageable pageable, String query);
 
-    @Query("SELECT a.id FROM CollectionShelf a WHERE a.aisle LIKE CONCAT('%', :aisle, '%') OR a.label LIKE CONCAT('%', :label, '%')")
-    Page<Long> fetchPageOfIds(Pageable pageable, String aisle, String label);
+    @Query("SELECT a.id FROM CollectionShelf a WHERE :query IS NULL OR :query = '' OR a.aisle LIKE CONCAT('%', :query, '%') ESCAPE '!' OR a.label LIKE CONCAT('%', :query, '%') ESCAPE '!'")
+    Page<Long> fetchPageOfIds(Pageable pageable, String query);
 
 }

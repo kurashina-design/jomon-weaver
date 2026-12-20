@@ -13,6 +13,7 @@ import example.library.support.CollectionUtils;
 import example.library.support.Pagination;
 import example.library.support.ResponseField;
 import example.library.support.ResponseFieldUtils;
+import example.library.support.SearchTerms;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -37,7 +38,7 @@ public class ZineServiceImpl implements ZineService {
     @Transactional(readOnly = true)
     public Pagination<ZineResponse> pagination(Pageable pageable, String query, List<String> fieldList) {
         ResponseField responseField = ResponseFieldUtils.build(fieldList);
-        Page<Zine> page = zineRepository.fetchPage(pageable, query, query);
+        Page<Zine> page = zineRepository.fetchPage(pageable, SearchTerms.contains(query));
         return Pagination.of(page, getZineResponseList(page.getContent(), responseField));
     }
 

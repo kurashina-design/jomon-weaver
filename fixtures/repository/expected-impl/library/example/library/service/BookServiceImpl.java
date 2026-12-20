@@ -13,6 +13,7 @@ import example.library.support.CollectionUtils;
 import example.library.support.Pagination;
 import example.library.support.ResponseField;
 import example.library.support.ResponseFieldUtils;
+import example.library.support.SearchTerms;
 import example.library.support.SortUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,16 +77,16 @@ public class BookServiceImpl implements BookService {
         List<Book> bookList = null;
         if (ResponseFieldUtils.isNotEmpty(responseField)) {
             if (responseField.containsAll(AUTHOR,PUBLISHER)) {
-                bookList = bookRepository.findAllWithAuthorPublisherByAuthorId(authorId, query, query, sort);
+                bookList = bookRepository.findAllWithAuthorPublisherByAuthorId(authorId, SearchTerms.contains(query), sort);
             } else if (responseField.containsAll(AUTHOR)) {
-                bookList = bookRepository.findAllWithAuthorByAuthorId(authorId, query, query, sort);
+                bookList = bookRepository.findAllWithAuthorByAuthorId(authorId, SearchTerms.contains(query), sort);
             } else if (responseField.containsAll(PUBLISHER)) {
-                bookList = bookRepository.findAllWithPublisherByAuthorId(authorId, query, query, sort);
+                bookList = bookRepository.findAllWithPublisherByAuthorId(authorId, SearchTerms.contains(query), sort);
             } else {
-                bookList = bookRepository.findAllByAuthorId(authorId, query, query, sort);
+                bookList = bookRepository.findAllByAuthorId(authorId, SearchTerms.contains(query), sort);
             }
         } else {
-            bookList = bookRepository.findAllByAuthorId(authorId, query, query, sort);
+            bookList = bookRepository.findAllByAuthorId(authorId, SearchTerms.contains(query), sort);
         }
         return getBookResponseList(bookList, responseField);
     }
@@ -118,7 +119,7 @@ public class BookServiceImpl implements BookService {
         ResponseField responseField = ResponseFieldUtils.build(fieldList);
         List<Book> bookList;
         Sort sort = pageable.getSort();
-        Page<Long> pageOfIds = bookRepository.fetchPageOfIdsByAuthorIdPublishedAtIsNotNull(pageable, authorId, query, query);
+        Page<Long> pageOfIds = bookRepository.fetchPageOfIdsByAuthorIdPublishedAtIsNotNull(pageable, authorId, SearchTerms.contains(query));
         if (ResponseFieldUtils.isNotEmpty(responseField)) {
             if (responseField.containsAll(PUBLISHER)) {
                 bookList = bookRepository.findAllWithAuthorPublisherByIdIn(pageOfIds.getContent(), sort);
@@ -140,7 +141,7 @@ public class BookServiceImpl implements BookService {
         ResponseField responseField = ResponseFieldUtils.build(fieldList);
         List<Book> bookList;
         Sort sort = pageable.getSort();
-        Page<Long> pageOfIds = bookRepository.fetchPageOfIdsByTitle(pageable, title, query);
+        Page<Long> pageOfIds = bookRepository.fetchPageOfIdsByTitle(pageable, title, SearchTerms.contains(query));
         if (ResponseFieldUtils.isNotEmpty(responseField)) {
             if (responseField.containsAll(PUBLISHER)) {
                 bookList = bookRepository.findAllWithAuthorPublisherByIdIn(pageOfIds.getContent(), sort);
@@ -162,7 +163,7 @@ public class BookServiceImpl implements BookService {
         ResponseField responseField = ResponseFieldUtils.build(fieldList);
         List<Book> bookList;
         Sort sort = pageable.getSort();
-        Page<Long> pageOfIds = bookRepository.fetchPageOfIdsByGenre(pageable, genre, query);
+        Page<Long> pageOfIds = bookRepository.fetchPageOfIdsByGenre(pageable, genre, SearchTerms.contains(query));
         if (ResponseFieldUtils.isNotEmpty(responseField)) {
             if (responseField.containsAll(PUBLISHER)) {
                 bookList = bookRepository.findAllWithAuthorPublisherByIdIn(pageOfIds.getContent(), sort);

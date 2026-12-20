@@ -10,11 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - `Pagination` now follows Spring Data's `Page`. Its fields are `content`, `number` (zero-based, as in the request), `size`, `totalElements`, `totalPages`, `hasNext`, `hasPrevious`, and `sort`. `content` is always present, and `sort` is absent when the page is unsorted.
 - Generated Service implementations build the response with `Pagination.of(page, content)`.
+- Search takes one `query` parameter in Repository methods instead of one parameter per searched field, and a null, empty, or blank term no longer filters. Before, a null term matched no rows, and an empty term dropped rows whose searched fields were all null.
+- Search matches the term literally: the Service trims it and escapes `%`, `_`, and `!` with the generated `SearchTerms.contains`, and the query uses `ESCAPE '!'`.
+- A filter field named `query` together with `searchable_fields` is rejected with the file name, because the search term uses that name.
 
 ### Removed
 
 - The `Pagination` fields `currentPageNumber`, `perPage`, `nextPageNumber`, `prevPageNumber`, `offset`, `empty`, `sortAbs`, `sortMap`, `currentNumberOfElements`, `currentNumberOfElementsMap`, `q`, and `fields`. Use `number`, `size`, `hasNext`, and `hasPrevious` instead, and compute positions from `number` and `size`.
 - The generated `PaginationHelper` and `CurrentNumberOfElementsMap` helpers.
+- When pagination instructions search different fields, the unfiltered search variants of `fetchPageOfIds` and of the ID reload methods are no longer generated: with a single search parameter, their signatures would be identical.
 
 ## [0.1.0]
 

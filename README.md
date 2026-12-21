@@ -281,6 +281,16 @@ Validate the metadata with the [JSON Schema](schema/jomon-metadata.schema.json).
 
 The generator ignores `$schema`, and checks the details that only the Java sources can tell, such as whether a field exists.
 
+To check metadata files from the command line, download the schema and run a JSON Schema validator, such as [Ajv CLI](https://github.com/ajv-validator/ajv-cli) with Node.js:
+
+```sh
+curl -sO https://jomon-weaver.kurashina.jp/schema/jomon-metadata.schema.json
+npx ajv-cli@5 validate --spec=draft2020 --strict=false \
+  -s jomon-metadata.schema.json -d "src/main/java/com/example/library/domain/*.json"
+```
+
+It prints `valid` or `invalid` with the failing path for each file. A schema validator cannot see duplicate keys, because the JSON parser keeps only the last one; the generator reports them.
+
 The main instructions:
 
 - `SERVICE_FIND_BY`, `SERVICE_FIND_ONE_BY`: single-result lookups, with equality, negation, and null conditions

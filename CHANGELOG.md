@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The generated `PaginationHelper` and `CurrentNumberOfElementsMap` helpers.
 - When pagination instructions search different fields, the unfiltered search variants of `fetchPageOfIds` and of the ID reload methods are no longer generated: with a single search parameter, their signatures would be identical.
 
+### Fixed
+
+- A duplicate key in the metadata now reads `<file>:<line>: duplicate key "FIND_BY"; keep one key and merge or remove the duplicate values.` once. Before, Maven printed the JSON parser's message, with its internal option names, a second time. Other JSON syntax errors start with `invalid JSON:` and are also printed once.
+
 ## [0.1.0]
 
 The first release.

@@ -28,6 +28,7 @@ final class RepositoryQueries {
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
+    private static final Pattern DUPLICATE_KEY = Pattern.compile("Duplicate field '(.*?)' for ");
     private static final String FIND_ONE = "SERVICE_FIND_ONE_BY";
     private static final Set<String> EXTENSIONS = Set.of("EXISTS_BY", "COUNT_BY", "DELETE_BY", "FIND_ONE_BY",
             "FIND_FIRST_BY", "MAX");
@@ -132,10 +133,16 @@ final class RepositoryQueries {
                 line += Math.max(0, error.getLocation().getLineNr() - 1);
             }
             String message = error.getOriginalMessage();
-            if (message.startsWith("Duplicate field ")) {
-                message += "; keep one key and merge or remove the duplicate values.";
+            var duplicate = DUPLICATE_KEY.matcher(message);
+            if (duplicate.lookingAt()) {
+                message = "duplicate key \"" + duplicate.group(1)
+                        + "\"; keep one key and merge or remove the duplicate values.";
+            } else {
+                message = "invalid JSON: " + message;
             }
-            throw new IllegalArgumentException(metadataPath + ":" + line + ": " + message, error);
+            // The message already names the file and line, so the parser's exception is not
+            // attached: Maven would print its message, with parser internals, a second time.
+            throw new IllegalArgumentException(metadataPath + ":" + line + ": " + message);
         }
         validateInstructionOptions(metadataPath, firstLine, json, fieldTypes);
         if ((comment && matcher.find()) || metadata == null || !metadata.isObject()) {

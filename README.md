@@ -113,12 +113,14 @@ Part of the generated `BookService`:
 ```java
 BookResponse findByAuthorId(Long authorId, List<String> fieldList);
 
+Book findByAuthorId(Long authorId);
+
 List<BookResponse> findAllByAuthorId(Long authorId, String query, List<String> fieldList, List<String> sortList);
 
 Pagination<BookResponse> paginationByGenre(Pageable pageable, String genre, String query, List<String> fieldList);
 ```
 
-The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order.
+A single-result lookup usually comes in two overloads with the same name. The one with `fieldList` returns the Response, for controllers. The one without it returns the entity, for other services that need it. The Service implementation picks the Repository method that loads exactly the associations in `fieldList`. A `sortList` entry is a field name, with a leading `-` for descending order.
 
 `query` searches every field in `searchable_fields` for the text, and a row matches when any of them contains it. A null, empty, or blank `query` does not filter at all, so omitting the parameter returns every row, including rows whose searched fields are null. The Service trims the text and matches `%` and `_` literally. A Repository method takes the same single `query` parameter; when you call it directly, pass the text through `SearchTerms.contains` from `<root>.support` to get the same matching. Paging follows Spring Data: the Service takes a `Pageable`, and the `Pagination` it returns counts pages from zero, as the request does. A controller passes Spring's `Pageable` through unchanged:
 
@@ -300,6 +302,28 @@ Every generated Java file starts with a do-not-edit notice. For a layer file, th
 For code the metadata cannot express, put hand-written members in `<Entity>Repository.txt`, `<Entity>Service.txt`, `<Entity>ServiceImpl.txt`, or `<Entity>Response.txt` beside the entity. They are inserted into the generated class on every run.
 
 Generated code does not depend on any library from this project. The helpers it uses, such as `Pagination` and `@QueryFields`, are generated into `<root>.support`, where `<root>` is the entity package without its final `.domain` segment. Entities under the same root share one set of helpers.
+
+For entities in `com.example.library.domain`, the output looks like this. Each layer goes to a sibling package of `domain`, and the Service interface and its implementation share one package:
+
+```text
+target/generated-sources/jomon/com/example/library/
+├── repository/
+│   ├── AuthorRepository.java
+│   └── BookRepository.java
+├── service/
+│   ├── AuthorService.java
+│   ├── AuthorServiceImpl.java
+│   ├── BookService.java
+│   └── BookServiceImpl.java
+├── resource/
+│   ├── AuthorResponse.java
+│   └── BookResponse.java
+└── support/
+    ├── Pagination.java
+    ├── QueryFields.java
+    ├── SearchTerms.java
+    └── … other helpers that the generated code uses
+```
 
 ## Select response fields with `@QueryFields`
 

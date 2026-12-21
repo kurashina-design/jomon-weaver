@@ -76,10 +76,6 @@
           "is_nulls": {
             "$ref": "#/$defs/ignoredFindByNulls"
           },
-          "entity_graphs": {
-            "$ref": "#/$defs/graphSelection",
-            "description": "True or a nonempty path list requests graph-only variants. False requests the plain lookup. Omission generates the plain lookup and available graph variants."
-          },
           "optional": {
             "$ref": "#/$defs/optionalResult"
           }
@@ -178,7 +174,7 @@
           },
           "entity_graphs": {
             "$ref": "#/$defs/graphSelection",
-            "description": "True or a nonempty path list requests graph-only variants. False requests the plain lookup. Omission generates the plain lookup and available graph variants."
+            "description": "Choose the lookup variants. Omitted: the plain lookup and one variant for each ENTITY_GRAPH_FIELDS combination. true: only the ENTITY_GRAPH_FIELDS variants. A path list: only the variants for those paths. false: only the plain lookup. A lookup by id alone has no plain variant, because Spring Data provides findById."
           },
           "optional": {
             "$ref": "#/$defs/optionalResult"
@@ -225,10 +221,6 @@
             "type": "boolean",
             "description": "Add a Spring Data Sort argument.",
             "default": false
-          },
-          "entity_graphs": {
-            "$ref": "#/$defs/graphSelection",
-            "description": "Select graph variants. Omission uses the mode's defaults; true requests graphs and false disables explicit graph selection."
           }
         },
         "additionalProperties": false
@@ -272,7 +264,7 @@
           },
           "entity_graphs": {
             "$ref": "#/$defs/graphSelection",
-            "description": "Select graph variants. Omission uses the mode's defaults; true requests graphs and false disables explicit graph selection."
+            "description": "Choose the list variants. Omitted or false: only the plain list query. true: only the variants for each ENTITY_GRAPH_FIELDS combination. A path list: only the variants for those paths."
           }
         },
         "additionalProperties": false
@@ -301,10 +293,6 @@
             "type": "boolean",
             "description": "Add a Spring Data Sort argument.",
             "default": false
-          },
-          "entity_graphs": {
-            "$ref": "#/$defs/graphSelection",
-            "description": "Select graph variants; omitted settings use the corresponding list mode defaults."
           }
         },
         "additionalProperties": false,
@@ -348,7 +336,7 @@
           },
           "entity_graphs": {
             "$ref": "#/$defs/graphSelection",
-            "description": "Select graph variants; omitted settings use the corresponding list mode defaults."
+            "description": "Choose the list variants, as in FIND_ALL. Omitted or false: only the plain IN query. true: only the variants for each ENTITY_GRAPH_FIELDS combination. A path list: only the variants for those paths."
           }
         },
         "additionalProperties": false,

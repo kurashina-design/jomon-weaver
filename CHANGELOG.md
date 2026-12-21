@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `@QueryFields(excluding = …)` now also applies to the default fields: when the request has no `fields`, when it selects `ALL`, and when it selects a parent path such as `author`. Before, `fields=author` still returned an excluded `author.internalNote`. The resolved list carries the exclusions as entries starting with `-`, and is no longer null when the request has no `fields` but the endpoint declares exclusions. A selected path starting with `-` returns HTTP 400.
 - Generated Response classes take the excluded fields in `rawConstructor` and `rootFieldsConstructor`, using the new `ResponseField.getExcludedFields()` and `ResponseFieldUtils.ignoring`.
 
+- `entity_graphs` on `SERVICE_FIND_BY`, `SERVICE_FIND_ALL`, and `SERVICE_FIND_ALL_IN` is rejected with the file, line, and a suggested fix, and the schema no longer allows it. Before, most settings removed Repository methods that the generated Service implementation calls, so the project did not compile, and a path list on `SERVICE_FIND_ALL_IN` was ignored. Use `entity_graphs` on `FIND_BY`, `FIND_ALL`, or `FIND_ALL_IN` to choose Repository variants.
+
 ### Removed
 
 - The `Pagination` fields `currentPageNumber`, `perPage`, `nextPageNumber`, `prevPageNumber`, `offset`, `empty`, `sortAbs`, `sortMap`, `currentNumberOfElements`, `currentNumberOfElementsMap`, `q`, and `fields`. Use `number`, `size`, `hasNext`, and `hasPrevious` instead, and compute positions from `number` and `size`.

@@ -3,6 +3,7 @@ package jp.kurashina.jomon;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -50,6 +51,12 @@ class RepositoryRendererTest {
         assertMetadataError(source, template.formatted("\"FIND_BY\": [],\n}"), "invalid JSON", "double-quote");
         assertMetadataError(source, template.formatted(missing), "SERVICE_FIND_ALL/0/by_fields/1", "declared Entity field");
         assertMetadataError(source, template.formatted(ordered), "FIND_ALL_IN/0/ordered", "remove the legacy");
+        for (String key : List.of("SERVICE_FIND_BY", "SERVICE_FIND_ALL")) {
+            assertMetadataError(source, template.formatted("\"" + key + "\": [{\"by_fields\":[\"name\"],\n\"entity_graphs\":true}]"),
+                    key + "/0/entity_graphs", "use " + key.substring("SERVICE_".length()) + " in the Repository");
+        }
+        assertMetadataError(source, template.formatted("\"SERVICE_FIND_ALL_IN\": [{\"in_field\":\"name\",\n\"entity_graphs\":[]}]"),
+                "SERVICE_FIND_ALL_IN/0/entity_graphs", "use FIND_ALL_IN in the Repository");
     }
 
     private void assertMetadataError(Path source, String content, String key, String fix) throws IOException {

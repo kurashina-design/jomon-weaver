@@ -84,6 +84,15 @@ class MetadataSchemaTest {
                 """,
                 """
                 {"$schema": 123}
+                """,
+                """
+                {"SERVICE_FIND_BY": [{"by_fields": ["title"], "entity_graphs": false}]}
+                """,
+                """
+                {"SERVICE_FIND_ALL": [{"by_fields": ["authorId"], "entity_graphs": ["author"]}]}
+                """,
+                """
+                {"SERVICE_FIND_ALL_IN": [{"in_field": "authorId", "entity_graphs": true}]}
                 """)) {
             assertFalse(schema.validate(JSON.readTree(invalid)).isEmpty(), invalid);
             Files.writeString(directory.resolve("Book.json"), invalid);

@@ -291,7 +291,7 @@ The main instructions:
 
 Pass `-Djomon.extendedQueries=true` to also generate `EXISTS_BY`, `COUNT_BY`, `DELETE_BY`, `FIND_ONE_BY`, `FIND_FIRST_BY`, and `MAX`.
 
-The generator rejects duplicate JSON keys, list-query filter fields that the entity does not declare, and the legacy `ordered` key, with the file, line, and a suggested fix. It warns about legacy instructions that have no effect, such as `FETCH_PAGE` and `SERVICE_FIND_BY.is_nulls`.
+The generator rejects duplicate JSON keys, list-query filter fields that the entity does not declare, `entity_graphs` on `SERVICE_FIND_BY`, `SERVICE_FIND_ALL`, and `SERVICE_FIND_ALL_IN` (the Service needs every graph variant to serve any field list; use the Repository instruction to choose variants), and the legacy `ordered` key, with the file, line, and a suggested fix. It warns about legacy instructions that have no effect, such as `FETCH_PAGE` and `SERVICE_FIND_BY.is_nulls`.
 
 ## Generated files
 

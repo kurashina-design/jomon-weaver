@@ -28,6 +28,8 @@ final class RepositoryQueries {
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY);
+    private static final Pattern SERVICE_GRAPH_OPTION =
+            Pattern.compile("/SERVICE_(FIND_BY|FIND_ALL|FIND_ALL_IN)/\\d+/entity_graphs");
     private static final Pattern DUPLICATE_KEY = Pattern.compile("Duplicate field '(.*?)' for ");
     private static final String FIND_ONE = "SERVICE_FIND_ONE_BY";
     private static final Set<String> EXTENSIONS = Set.of("EXISTS_BY", "COUNT_BY", "DELETE_BY", "FIND_ONE_BY",
@@ -458,6 +460,15 @@ final class RepositoryQueries {
                         && parser.currentName().equals("ordered")) {
                     throw new IllegalArgumentException(path + ":" + line + ": " + pointer
                             + ": remove the legacy 'ordered' key. Use 'sort' where supported for explicit sorting.");
+                }
+                if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME
+                        && parser.currentName().equals("entity_graphs")
+                        && SERVICE_GRAPH_OPTION.matcher(pointer).matches()) {
+                    String key = pointer.substring(1, pointer.indexOf('/', 1));
+                    throw new IllegalArgumentException(path + ":" + line + ": " + pointer
+                            + ": remove 'entity_graphs'. The Service loads the associations that the field list"
+                            + " selects, so it needs every graph variant. To choose graph variants yourself, use "
+                            + key.substring("SERVICE_".length()) + " in the Repository.");
                 }
                 if (parser.currentToken() == com.fasterxml.jackson.core.JsonToken.FIELD_NAME
                         && pointer.equals("/$schema") && parser.nextToken() != com.fasterxml.jackson.core.JsonToken.VALUE_STRING) {

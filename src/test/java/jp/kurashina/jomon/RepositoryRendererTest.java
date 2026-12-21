@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -44,7 +46,8 @@ class RepositoryRendererTest {
         String duplicate = "\"FIND_BY\": [],\n\"FIND_BY\": [{\"by_fields\":[\"name\"]}]";
         String missing = "\"SERVICE_FIND_ALL\": [{\"by_fields\":[\"name\",\n\"missing\"]}]";
         String ordered = "\"FIND_ALL_IN\": [{\"in_field\":\"id\",\n\"ordered\":true}]";
-        assertMetadataError(source, template.formatted(duplicate), "FIND_BY", "keep one key");
+        assertMetadataError(source, template.formatted(duplicate), "duplicate key \"FIND_BY\"", "keep one key");
+        assertMetadataError(source, template.formatted("\"FIND_BY\": [],\n}"), "invalid JSON", "double-quote");
         assertMetadataError(source, template.formatted(missing), "SERVICE_FIND_ALL/0/by_fields/1", "declared Entity field");
         assertMetadataError(source, template.formatted(ordered), "FIND_ALL_IN/0/ordered", "remove the legacy");
     }
@@ -55,6 +58,8 @@ class RepositoryRendererTest {
         assertTrue(error.getMessage().startsWith(source + ":7: "), error::getMessage);
         assertTrue(error.getMessage().contains(key), error::getMessage);
         assertTrue(error.getMessage().contains(fix), error::getMessage);
+        assertFalse(error.getMessage().contains("DeserializationFeature"), error::getMessage);
+        assertNull(error.getCause(), error::getMessage);
     }
 
     @Test

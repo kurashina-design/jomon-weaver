@@ -1,5 +1,6 @@
 {
   "nav": {
+    "searchPlaceholder": "ドキュメントを検索",
     "gettingStarted": "はじめに",
     "docs": "ドキュメント",
     "github": "GitHub リポジトリ",
@@ -118,8 +119,7 @@
       "changelog": "変更履歴",
       "issues": "Issues",
       "security": "セキュリティポリシー",
-      "contributing": "開発への参加",
-      "license": "ライセンス"
+      "contributing": "開発への参加"
     },
     "license": "ライセンス",
     "generatedCode": "Jomon Weaver が生成したコードは、商用・非公開を含め、自由に選んだ条件で使用・改変・配布できます。生成コードを含むことを理由に、アプリケーションに Jomon Weaver の LICENSE や NOTICE を同梱する必要はありません。",
@@ -129,9 +129,14 @@
     "toc": "このページの内容"
   },
   "footer": {
-    "copyright": "© 2026 Tomohiro Kaneda (Kurashina Design). コードは Apache License 2.0 で提供しています。",
-    "builtWith": "{nuxt}、{ui}、{content} で作っています。",
-    "by": "オープンソースプロジェクト："
+    "label": "フッター",
+    "about": "Jomon Weaver は Kurashina\u00a0Design のオープンソース（Apache-2.0）",
+    "read": "読む",
+    "layers": "生成する層を選ぶ",
+    "explain": "説明とチェック",
+    "install": "入手する",
+    "connect": "つながる",
+    "copyright": "© 2026 Tomohiro Kaneda (Kurashina Design)"
   },
   "notFound": "ページが見つかりません",
   "brand": {

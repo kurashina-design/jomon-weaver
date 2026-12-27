@@ -76,89 +76,95 @@ const features = computed(() =>
 
 <template>
   <div>
-    <UPageHero
-      :title="t('hero.title')"
-      orientation="horizontal"
-      :ui="{ title: 'hero-title text-3xl sm:text-4xl lg:text-5xl leading-tight', description: 'text-base sm:text-lg' }"
-    >
-      <template #headline>
-        <UBadge
-          :label="t('hero.badge', { version: plugin.version })"
-          variant="subtle"
-        />
-      </template>
-
-      <template #description>
-        <p class="hero-subtitle font-semibold text-highlighted">
-          {{ t('hero.subtitle') }}
-        </p>
-        <p class="mt-2">
-          {{ t('hero.description') }}
-        </p>
-      </template>
-
-      <template #links>
-        <div class="space-y-6">
-          <ul class="space-y-2">
-            <li
-              v-for="point in points"
-              :key="point"
-              class="flex items-center gap-2 text-highlighted"
-            >
-              <UIcon
-                :name="pointIcons[point]"
-                class="size-5 shrink-0 text-primary"
-                aria-hidden="true"
-              />
-              {{ t(`hero.points.${point}`) }}
-            </li>
-          </ul>
-          <div class="flex flex-wrap gap-3">
-            <UButton
-              :label="t('hero.start')"
-              :to="localePath('/docs/getting-started')"
-              trailing-icon="i-lucide-arrow-right"
-              size="xl"
-            />
-            <UButton
-              :label="t('hero.github')"
-              :to="projectInfo.repository"
-              target="_blank"
-              icon="i-simple-icons-github"
-              color="neutral"
-              variant="subtle"
-              size="xl"
-            />
-          </div>
-          <p class="text-sm text-muted">
-            {{ t('hero.status', { java: plugin.java }) }}
-          </p>
-        </div>
-      </template>
-
-      <div class="min-w-0 space-y-3">
-        <CodeBlock
-          filename="domain/Book.java"
-          :code="entityCode"
-        />
-        <CodeBlock
-          filename="domain/Book.json"
-          :code="metadataCode"
-        />
-        <div class="flex items-center gap-2 text-sm text-muted">
-          <UIcon
-            name="i-lucide-arrow-down"
-            class="size-4"
-            aria-hidden="true"
+    <div class="relative overflow-hidden">
+      <div
+        class="hero-ajiro pointer-events-none absolute inset-0 -z-10"
+        aria-hidden="true"
+      />
+      <UPageHero
+        :title="t('hero.title')"
+        orientation="horizontal"
+        :ui="{ title: 'hero-title text-3xl sm:text-4xl lg:text-5xl leading-tight', description: 'text-base sm:text-lg' }"
+      >
+        <template #headline>
+          <UBadge
+            :label="t('hero.badge', { version: plugin.version })"
+            variant="subtle"
           />
-          <span class="font-mono">mvn generate-sources</span>
+        </template>
+
+        <template #description>
+          <p class="hero-subtitle font-semibold text-highlighted">
+            {{ t('hero.subtitle') }}
+          </p>
+          <p class="mt-2">
+            {{ t('hero.description') }}
+          </p>
+        </template>
+
+        <template #links>
+          <div class="space-y-6">
+            <ul class="space-y-2">
+              <li
+                v-for="point in points"
+                :key="point"
+                class="flex items-center gap-2 text-highlighted"
+              >
+                <UIcon
+                  :name="pointIcons[point]"
+                  class="size-5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                {{ t(`hero.points.${point}`) }}
+              </li>
+            </ul>
+            <div class="flex flex-wrap gap-3">
+              <UButton
+                :label="t('hero.start')"
+                :to="localePath('/docs/getting-started')"
+                trailing-icon="i-lucide-arrow-right"
+                size="xl"
+              />
+              <UButton
+                :label="t('hero.github')"
+                :to="projectInfo.repository"
+                target="_blank"
+                icon="i-simple-icons-github"
+                color="neutral"
+                variant="subtle"
+                size="xl"
+              />
+            </div>
+            <p class="text-sm text-muted">
+              {{ t('hero.status', { java: plugin.java }) }}
+            </p>
+          </div>
+        </template>
+
+        <div class="min-w-0 space-y-3">
+          <CodeBlock
+            filename="domain/Book.java"
+            :code="entityCode"
+          />
+          <CodeBlock
+            filename="domain/Book.json"
+            :code="metadataCode"
+          />
+          <div class="flex items-center gap-2 text-sm text-muted">
+            <UIcon
+              name="i-lucide-arrow-down"
+              class="size-4"
+              aria-hidden="true"
+            />
+            <span class="font-mono">mvn generate-sources</span>
+          </div>
+          <CodeBlock
+            filename="repository/BookRepository.java"
+            :code="outputCode"
+          />
         </div>
-        <CodeBlock
-          filename="repository/BookRepository.java"
-          :code="outputCode"
-        />
-      </div>
-    </UPageHero>
+      </UPageHero>
+    </div>
 
     <UPageSection
       id="why"

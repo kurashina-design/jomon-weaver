@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- One tile of ajiro, the wickerwork pattern: strips woven over and under each other on the diagonal. -->
+  <g fill="none" stroke="#000">
+    <path d="M-24 0l24 24M-18 -6l24 24M-12 -12l24 24M-6 -18l24 24M0 -24l24 24M24 0l24 24M30 -6l24 24M36 -12l24 24M42 -18l24 24M48 -24l24 24"/>
+    <path d="M-24 48l24 24M-18 42l24 24M-12 36l24 24M-6 30l24 24M0 24l24 24M24 48l24 24M30 42l24 24M36 36l24 24M42 30l24 24M48 24l24 24"/>
+    <path d="M0 24l24 -24M6 30l24 -24M12 36l24 -24M18 42l24 -24M24 48l24 -24"/>
+  </g>
+</svg>

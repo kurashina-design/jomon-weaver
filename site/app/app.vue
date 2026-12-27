@@ -30,10 +30,11 @@ const items = computed(() => [
   { label: t('nav.docs'), to: localePath('/docs/metadata'), active: route.path.includes('/docs/') && !route.path.endsWith('/docs/getting-started') },
 ])
 
-const footerLinks = computed(() => (['github', 'mavenCentral', 'changelog', 'issues', 'security', 'contributing', 'license'] as const)
-  .map(key => ({ label: t(`project.links.${key}`), to: projectInfo.links[key] })))
-
 const { docsNavigation } = await useSiteNavigation()
+
+const searchNavigation = computed(() => [
+  { title: t('nav.docs'), path: '/docs', children: docsNavigation.value },
+])
 </script>
 
 <template>
@@ -49,6 +50,11 @@ const { docsNavigation } = await useSiteNavigation()
       <UNavigationMenu :items="items" />
 
       <template #right>
+        <UContentSearchButton
+          :collapsed="false"
+          class="hidden w-44 lg:flex"
+        />
+        <UContentSearchButton class="lg:hidden" />
         <UButton
           :to="switchLocalePath(otherLocale)"
           :locale="false"
@@ -68,6 +74,7 @@ const { docsNavigation } = await useSiteNavigation()
           :aria-label="t('nav.github')"
           color="neutral"
           variant="ghost"
+          class="hidden sm:inline-flex"
         />
       </template>
 
@@ -86,71 +93,14 @@ const { docsNavigation } = await useSiteNavigation()
       </template>
     </UHeader>
 
+    <ClientOnly>
+      <SiteSearch :navigation="searchNavigation" />
+    </ClientOnly>
+
     <UMain>
       <NuxtPage />
     </UMain>
 
-    <USeparator />
-
-    <UFooter>
-      <template #left>
-        <div class="text-sm text-muted space-y-1">
-          <ULink
-            to="https://github.com/kurashina-design"
-            target="_blank"
-            class="mb-3 flex items-center gap-2"
-          >
-            <span>{{ t('footer.by') }}</span>
-            <BrandLogo class="h-4" />
-          </ULink>
-          <p>{{ t('footer.copyright') }}</p>
-        </div>
-      </template>
-      <nav :aria-label="t('project.headline')">
-        <ul class="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
-          <li
-            v-for="link in footerLinks"
-            :key="link.label"
-          >
-            <ULink
-              :to="link.to"
-              target="_blank"
-              class="text-muted hover:text-highlighted"
-            >
-              {{ link.label }}
-            </ULink>
-          </li>
-        </ul>
-      </nav>
-      <template #right>
-        <i18n-t
-          keypath="footer.builtWith"
-          tag="p"
-          class="text-sm text-muted"
-        >
-          <template #nuxt>
-            <ULink
-              to="https://nuxt.com"
-              target="_blank"
-              class="text-highlighted"
-            >Nuxt</ULink>
-          </template>
-          <template #ui>
-            <ULink
-              to="https://ui.nuxt.com"
-              target="_blank"
-              class="text-highlighted"
-            >Nuxt UI</ULink>
-          </template>
-          <template #content>
-            <ULink
-              to="https://content.nuxt.com"
-              target="_blank"
-              class="text-highlighted"
-            >Nuxt Content</ULink>
-          </template>
-        </i18n-t>
-      </template>
-    </UFooter>
+    <SiteFooter />
   </UApp>
 </template>

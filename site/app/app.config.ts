@@ -1,9 +1,8 @@
 export default defineAppConfig({
   ui: {
     colors: {
-      // Earthenware tones, after the cord-marked pottery the name comes from.
-      primary: 'amber',
-      neutral: 'stone',
+      primary: 'indigo',
+      neutral: 'slate',
     },
     // Section titles on the home page are full sentences, especially in Japanese; keep them readable.
     pageSection: {
